@@ -1,5 +1,9 @@
 @import "tailwindcss";
 
+/* `short:` = styles for screens that aren't very tall (zoomed-in browsers, laptops with display
+   scaling, wide-but-short windows). The hero uses it to tighten its spacing so everything fits. */
+@custom-variant short (@media (max-height: 900px));
+
 @theme {
   --font-sans: "Manrope Variable", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Anton", "Impact", ui-sans-serif, sans-serif;

@@ -224,7 +224,7 @@ export default function Hero() {
       </div>
 
       {/* Foreground — anchored bottom-left on the page gutter */}
-      <div className="relative z-10 w-full page-gutter pb-[max(3.5rem,8svh)] pt-28">
+      <div className="relative z-10 w-full page-gutter pb-[max(3.5rem,8svh)] pt-28 short:pb-8 short:pt-24">
         <div className="max-w-3xl">
           <motion.p {...reveal(isTitleVisible, 12)} className="label-caps text-sand flex items-center gap-3">
             <span className="h-px w-10 bg-coral" aria-hidden="true" />
@@ -233,7 +233,7 @@ export default function Hero() {
 
           <motion.h1
             {...reveal(isTitleVisible, 28, 0.05)}
-            className="mt-5 flex items-start gap-3 sm:gap-5 font-display uppercase text-champagne leading-[0.86] tracking-[0.01em] text-[clamp(3.6rem,13vw,10.5rem)]"
+            className="mt-5 short:mt-3 flex items-start gap-3 sm:gap-5 font-display uppercase text-champagne leading-[0.86] tracking-[0.01em] text-[clamp(3rem,min(13vw,15svh),10.5rem)]"
           >
             <span>{event.name}</span>
             <span className="font-editorial italic normal-case text-gold text-[0.42em] leading-none mt-[0.08em] tracking-normal">
@@ -243,7 +243,7 @@ export default function Hero() {
 
           <motion.p
             {...reveal(isTitleVisible, 16, 0.15)}
-            className="mt-6 font-editorial italic text-2xl sm:text-3xl lg:text-[2.1rem] text-peach leading-snug max-w-2xl"
+            className="mt-6 short:mt-3 font-editorial italic text-2xl sm:text-3xl lg:text-[2.1rem] short:text-2xl short:lg:text-[1.75rem] text-peach leading-snug max-w-2xl"
           >
             {event.tagline}
           </motion.p>
@@ -258,7 +258,7 @@ export default function Hero() {
           {/* Event details: date + venue, with the countdown as its own quiet line beneath */}
           <motion.div
             {...reveal(isMetaVisible, 14)}
-            className="mt-8 max-w-2xl border-t border-sand/25 pt-5 [text-shadow:0_1px_12px_rgba(11,14,20,0.55)]"
+            className="mt-8 short:mt-5 max-w-2xl border-t border-sand/25 pt-5 [text-shadow:0_1px_12px_rgba(11,14,20,0.55)]"
           >
             <dl className="grid grid-cols-1 sm:grid-cols-[auto_minmax(0,1fr)] gap-x-10 gap-y-5">
               <div>
@@ -275,7 +275,7 @@ export default function Hero() {
               </div>
             </dl>
 
-            <div aria-label="Event Countdown" className="mt-6">
+            <div aria-label="Event Countdown" className="mt-6 short:mt-4">
               {countdown.status === 'live' ? (
                 <p className="flex items-center gap-4">
                   <span aria-hidden="true" className="h-px w-8 bg-lagoon" />
@@ -313,7 +313,7 @@ export default function Hero() {
           {/* CTAs */}
           <motion.div
             {...reveal(isCtaVisible, 12)}
-            className={`mt-9 flex flex-wrap items-center gap-x-8 gap-y-4 ${isCtaVisible ? '' : 'pointer-events-none'}`}
+            className={`mt-9 short:mt-6 flex flex-wrap items-center gap-x-8 gap-y-4 ${isCtaVisible ? '' : 'pointer-events-none'}`}
           >
             <a
               href={event.unstopUrl || 'https://unstop.com/'}
