@@ -1,0 +1,128 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Manrope Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Anton", "Impact", ui-sans-serif, sans-serif;
+  --font-editorial: "Instrument Serif", Georgia, serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Golden Hour in Leonida palette */
+  --color-ink: #0B0E14;
+  --color-dusk: #1A2230;
+  --color-champagne: #EFE4D0;
+  --color-sand: #CDB89A;
+  --color-coral: #F08A6C;
+  --color-peach: #F7B98E;
+  --color-gold: #D8A85A;
+  --color-lagoon: #2FB5B0;
+  --color-orchid: #C25A9C;
+}
+
+:root {
+  --gutter: clamp(1.25rem, 5vw, 5rem);
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 5rem;
+    overflow-anchor: none;
+    /* keep the scrollbar's space reserved so locking/unlocking scroll never shifts the layout */
+    scrollbar-gutter: stable;
+    background-color: var(--color-ink);
+    color: var(--color-champagne);
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--color-ink);
+    color: var(--color-champagne);
+    overflow-x: hidden;
+    overflow-anchor: none;
+  }
+
+  :focus-visible {
+    outline: 1px solid var(--color-coral);
+    outline-offset: 3px;
+  }
+}
+
+/* Shared editorial page margin: every section starts on the hero's left line */
+.page-gutter {
+  padding-inline: var(--gutter);
+}
+
+/* Small uppercase label used across the site */
+.label-caps {
+  font-family: var(--font-sans);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+/* Outlined chapter numerals */
+.numeral-outline {
+  font-family: var(--font-display);
+  color: transparent;
+  line-height: 0.85;
+  -webkit-text-stroke: 1px rgba(216, 168, 90, 0.7);
+}
+
+/* Warm champagne editorial paper panel */
+.editorial-paper {
+  background-color: var(--color-champagne);
+  background-image:
+    radial-gradient(rgba(11, 14, 20, 0.04) 1px, transparent 0),
+    linear-gradient(180deg, rgba(255, 250, 240, 0.5) 0%, rgba(239, 228, 208, 0.95) 100%);
+  background-size: 16px 16px, 100% 100%;
+  color: var(--color-ink);
+}
+
+/* Darker accent shades for legible text on champagne paper */
+.text-coral-deep { color: #B5523A; }
+.text-gold-deep { color: #8E6421; }
+.bg-coral-deep { background-color: #B5523A; }
+
+/* Twilight skyline as a background, best format first (JPG fallback for older browsers) */
+.bg-twilight {
+  background-image: url("/scenes/city-twilight-backdrop.jpg");
+  background-image: image-set(
+    url("/scenes/city-twilight-backdrop.avif") type("image/avif"),
+    url("/scenes/city-twilight-backdrop.webp") type("image/webp"),
+    url("/scenes/city-twilight-backdrop.jpg") type("image/jpeg")
+  );
+}
+
+/* Explore gate: hero is the only viewport until the visitor enters */
+html.is-gated,
+html.is-gated body,
+html.is-intro,
+html.is-intro body {
+  overflow: hidden;
+  height: 100svh;
+  overscroll-behavior: none;
+}
+
+@keyframes explorePulse {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(200%); }
+}
+
+/* Slow ambient camera drift on the hero photograph */
+@keyframes ambientPush {
+  from { transform: scale(1); }
+  to { transform: scale(1.05); }
+}
+.animate-ambient-push {
+  animation: ambientPush 22s ease-in-out infinite alternate;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .animate-ambient-push {
+    animation: none;
+  }
+}
