@@ -1,8 +1,8 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 
-// Shared phase of the one-time cinematic introduction, so the hero can choreograph its camera with the doors.
-// phase: 'video' → 'wordmark' → 'doors' (doors open + camera push) → 'settle' → 'done'
+// Shared phase of the one-time cinematic introduction, so the hero can hold its copy until the camera lands.
+// phase: 'playing' (camera travels through the typography) → 'reveal' (overlay lifts onto the hero) → 'done'
 
 const IntroContext = createContext({ phase: 'done', played: false, setPhase: () => {} })
 
@@ -35,7 +35,7 @@ export function CinematicIntroProvider({ children }) {
     window.scrollTo(0, 0)
   }, [played])
 
-  const [phase, setPhase] = useState(() => (played ? 'video' : 'done'))
+  const [phase, setPhase] = useState(() => (played ? 'playing' : 'done'))
   const value = useMemo(() => ({ phase, played, setPhase }), [phase, played])
   return <IntroContext.Provider value={value}>{children}</IntroContext.Provider>
 }

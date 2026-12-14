@@ -1,9 +1,10 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react'
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion'
 import { ArrowRight, FastForward, Clock } from 'lucide-react'
 import { hackathonConfig } from '../config/hackathonConfig'
 import { useExploreGate } from '../hooks/useExploreGate'
 import { useCinematicIntro } from '../hooks/useCinematicIntro'
+import { VICE_ART, HERO_SCENE_SCALE, heroArtPlacement } from './intro/viceArt'
 
 const INTRO_SESSION_KEY = 'hackquinoxViceIntroSeen'
 const EASE = [0.22, 1, 0.36, 1]
@@ -63,6 +64,25 @@ function computeCountdown(targetISO, timeZone = 'Asia/Kolkata') {
   return { status: 'counting', days, hours, minutes, seconds }
 }
 
+// Places the Lucia & Jason illustration in the scene box with the same geometry the intro camera lands on.
+function useHeroArtPlacement(ref) {
+  const [placement, setPlacement] = useState(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const update = () => {
+      const w = el.clientWidth
+      const h = el.clientHeight
+      if (w && h) setPlacement(heroArtPlacement(w, h))
+    }
+    update()
+    const ro = new ResizeObserver(update)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [ref])
+  return placement
+}
+
 function shouldBypassIntro() {
   if (typeof window === 'undefined') return true
   const hash = window.location.hash
@@ -91,14 +111,18 @@ export default function Hero() {
     computeCountdown(event.countdownTargetISO, event.countdownTimeZone)
   )
 
-  // The cinematic trailer intro (when it plays) replaces the staged balcony reveal.
+  // The cinematic typography intro (when it plays) replaces the staged reveal. The copy is held back while
+  // the camera travels, and rises as the intro overlay lifts.
   const cine = useCinematicIntro()
-  const cineActive = cine.phase !== 'done'
+  const cineHolding = cine.phase === 'playing'
 
-  const cineFinished = cine.played && !cineActive
+  const cineFinished = cine.played && !cineHolding
   const effectiveIntroDone =
     introSkippedOrDone || forceComplete || Boolean(prefersReducedMotion) || cineFinished
-  const effectiveStage = cineActive ? 2 : effectiveIntroDone ? 5 : stage
+  const effectiveStage = cineHolding ? 2 : effectiveIntroDone ? 5 : stage
+
+  const sceneRef = useRef(null)
+  const art = useHeroArtPlacement(sceneRef)
 
   const completeIntro = useCallback(() => {
     setStage(5)
@@ -120,7 +144,7 @@ export default function Hero() {
     }
   }, [effectiveIntroDone])
 
-  // Time-based ~5.5s cinematic balcony reveal sequence (only when the trailer intro did not play)
+  // Time-based ~5.5s cinematic reveal sequence (only when the typography intro did not play)
   useEffect(() => {
     if (effectiveIntroDone || cine.played) return
     const timers = [
@@ -169,29 +193,34 @@ export default function Hero() {
       className="relative h-[100svh] min-h-[560px] flex items-end overflow-hidden bg-ink"
     >
       {/* Scene layer */}
-      <div className="absolute inset-0 z-0 overflow-hidden" aria-hidden="true">
-        {/* After the trailer intro the scene is already at its final scale when the doors open: no camera move. */}
+      <div ref={sceneRef} className="absolute inset-0 z-0 overflow-hidden" aria-hidden="true">
+        {/* After the intro the scene is already at its resting scale (the camera landed on it): no camera move. */}
         <motion.div
-          initial={effectiveIntroDone || cine.played ? { scale: 1.02 } : { scale: 1.12 }}
-          animate={{ scale: isEntering ? 1.1 : isSceneLit ? 1.02 : 1.08 }}
+          initial={effectiveIntroDone || cine.played ? { scale: HERO_SCENE_SCALE } : { scale: 1.12 }}
+          animate={{ scale: isEntering ? 1.1 : isSceneLit ? HERO_SCENE_SCALE : 1.08 }}
           transition={{ duration: isEntering ? 0.9 : effectiveIntroDone ? 0 : 4.6, ease: EASE }}
           className="absolute inset-0 will-change-transform"
         >
           <div className={`absolute inset-0 ${effectiveIntroDone && !isEntering ? 'animate-ambient-push' : ''}`}>
-            {/* One <picture>: the browser downloads only the composition and format it needs */}
-            <picture>
-              <source media="(min-width: 768px)" type="image/avif" srcSet="/scenes/hero-balcony-desktop.avif" />
-              <source media="(min-width: 768px)" type="image/webp" srcSet="/scenes/hero-balcony-desktop.webp" />
-              <source media="(min-width: 768px)" srcSet="/scenes/hero-balcony-desktop.jpg" />
-              <source type="image/avif" srcSet="/scenes/hero-balcony-mobile.avif" />
-              <source type="image/webp" srcSet="/scenes/hero-balcony-mobile.webp" />
-              <img
-                src="/scenes/hero-balcony-mobile.jpg"
-                alt=""
-                fetchPriority="high"
-                className="h-full w-full object-cover object-bottom md:object-right-bottom"
-              />
-            </picture>
+            {/* Lucia & Jason, from the GTA VI artwork with its lettering removed; edges feather into the ink */}
+            <img
+              src={VICE_ART.artSrc}
+              alt=""
+              fetchPriority="high"
+              decoding="async"
+              draggable="false"
+              className="absolute max-w-none select-none"
+              style={
+                art
+                  ? {
+                      left: art.x,
+                      top: art.y,
+                      width: VICE_ART.width * art.scale,
+                      height: VICE_ART.height * art.scale,
+                    }
+                  : { visibility: 'hidden' }
+              }
+            />
           </div>
         </motion.div>
 
@@ -341,7 +370,7 @@ export default function Hero() {
 
       {/* Intro caption + Skip */}
       <AnimatePresence>
-        {!effectiveIntroDone && !cineActive && !cine.played && (
+        {!effectiveIntroDone && !cineHolding && !cine.played && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}

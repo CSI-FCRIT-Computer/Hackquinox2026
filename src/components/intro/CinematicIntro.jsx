@@ -1,53 +1,125 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import { useEffect, useRef } from 'react'
 import { useCinematicIntro } from '../../hooks/useCinematicIntro'
+import { VICE_ART, buildRig } from './viceArt'
 
-// Trailer excerpt (17.6s–22.1s of the launch trailer). The file continues with black frames
-// so the original soundtrack can carry on under the wordmark doors and fade to silence.
-const VIDEO_CUT = 4.53 // seconds: last footage frame before the trailer's logo card
-const WORDMARK_MS = 1100 // wordmark holds on screen before the doors part
-const PUSH_MS = 2600 // doors open onto the hero (at its final scale)
-const SETTLE_MS = 1300 // camera eases back into the original hero composition
-const DOORS_MS = 1500
-const START_TIMEOUT_MS = 4000 // give up on the video if it has not started by then
-// ENTER EXPERIENCE appears once the opening skyline shot is actually on screen. The excerpt opens on the
-// lit city aerial (towers visible from frame 0, cut to the next shot at ~0.8s); 0.2s of real playback
-// guarantees the footage is rendering rather than still buffering, whenever playback actually begins.
-const BUTTON_AT = 0.2
-const AUDIO_LEVEL = 0.7
+/*
+ * Typographic camera intro, built from the supplied GTA VI artwork alone.
+ *
+ * The artwork is split offline (scripts/vice-intro-layers.py) into two planes:
+ *   • type: the letter structure, black gaps, outline and window edges, with the letter windows cut out;
+ *   • art:  Lucia and Jason, the illustration seen through those windows, with the lettering removed.
+ * A pinhole camera (viceArt.js) starts where both planes recompose the original image exactly, then dollies
+ * forward. The lettering, much nearer, swells and passes the lens through the opening of the V while the
+ * illustration behind approaches far more slowly. Recessed copies of the type give the letterforms
+ * thickness, so their walls slide past as the camera goes through. Once through, the camera eases into
+ * the hero framing, and the overlay lifts onto a hero that is already drawing the same picture.
+ */
 
-const DOOR_EASE = [0.76, 0, 0.24, 1]
+// Timeline (ms from the first drawn frame)
+const FADE_IN = 900
+const T_HOLD = 1700 // establishing shot ends: the camera starts its push
+const T_CROSS = 3800 // the camera passes through the type plane
+const T_END = 4900 // camera at rest on the hero framing
+const REVEAL_MS = 900 // overlay lifts onto the hero
+const THICK_FROM = 1400
+const THICK_TO = 2700
+const WALL_DEPTH = 0.016 // letter thickness, in camera-depth units (type plane at 1)
 
-function pickSource() {
-  if (typeof window === 'undefined') return '/intro/intro-720.mp4'
-  const longest = Math.max(window.innerWidth, window.innerHeight) * (window.devicePixelRatio || 1)
-  return longest > 1300 ? '/intro/intro-1080.mp4' : '/intro/intro-720.mp4'
+// Reduced motion: no camera travel; the establishing shot dissolves into the hero composition.
+const R_FADE = 700
+const R_HOLD = 1700
+const R_DISSOLVE = 900
+
+const LOAD_TIMEOUT_MS = 6000
+const INK = [11, 14, 20]
+
+const clamp01 = (x) => Math.min(1, Math.max(0, x))
+const smooth = (a, b, x) => {
+  const t = clamp01((x - a) / (b - a))
+  return t * t * (3 - 2 * t)
 }
 
-function Wordmark() {
-  return (
-    <span
-      className="block font-display uppercase leading-none whitespace-nowrap text-[clamp(3.4rem,15vw,15rem)] tracking-[0.03em] bg-clip-text text-transparent"
-      style={{
-        backgroundImage: 'linear-gradient(180deg, #F7B98E 0%, #F08A6C 48%, #C25A9C 100%)',
-        filter: 'drop-shadow(0 0 28px rgba(240, 138, 108, 0.28))',
-      }}
-    >
-      HACKQUINOX
-    </span>
-  )
+// Camera depth over time: piecewise cubic Hermite through (time, depth, velocity) keys. A near-still
+// establishing drift, an accelerating push into the lettering, the pass, then a long deceleration onto
+// the hero framing, which ends with zero velocity, so there is no overshoot and no zoom-out.
+function depthAt(t, czEnd) {
+  const keys = [
+    [0, 0, 0],
+    [T_HOLD, 0.04, 0.00004],
+    [T_CROSS, 1, 0.00036],
+    [T_END, czEnd, 0],
+  ]
+  if (t >= T_END) return czEnd
+  let i = 0
+  while (t > keys[i + 1][0]) i++
+  const [t0, p0, m0] = keys[i]
+  const [t1, p1, m1] = keys[i + 1]
+  const h = t1 - t0
+  const s = (t - t0) / h
+  const s2 = s * s
+  const s3 = s2 * s
+  return (2 * s3 - 3 * s2 + 1) * p0 + (s3 - 2 * s2 + s) * h * m0 + (-2 * s3 + 3 * s2) * p1 + (s3 - s2) * h * m1
+}
+
+function loadImage(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image()
+    img.decoding = 'async'
+    img.onload = () => (img.decode ? img.decode().catch(() => {}) : Promise.resolve()).then(() => resolve(img))
+    img.onerror = reject
+    img.src = src
+  })
+}
+
+// Tinted copies of the wall, one per recessed slice: a faint violet bevel near the face, falling into shadow.
+function makeWalls(typeImg, count) {
+  const w = VICE_ART.width * 2
+  const h = VICE_ART.height * 2
+  const walls = []
+  for (let i = 1; i <= count; i++) {
+    const k = i / count // 0 = just behind the face, 1 = deepest
+    const c = document.createElement('canvas')
+    c.width = w
+    c.height = h
+    const g = c.getContext('2d')
+    g.drawImage(typeImg, 0, 0, w, h)
+    g.globalCompositeOperation = 'source-in'
+    const r = Math.round(46 - 38 * k)
+    const gr = Math.round(20 - 15 * k)
+    const b = Math.round(60 - 48 * k)
+    g.fillStyle = `rgb(${r},${gr},${b})`
+    g.fillRect(0, 0, w, h)
+    walls.push(c)
+  }
+  return walls
+}
+
+// Draw a plane (image covering width × height art units) at origin (x, y), `s` css px per art unit, clipped
+// to the viewport so extreme close-ups only sample the visible part of the bitmap.
+function drawPlane(ctx, img, x, y, s, vw, vh) {
+  const W = VICE_ART.width
+  const H = VICE_ART.height
+  const ax0 = Math.max(0, -x / s)
+  const ay0 = Math.max(0, -y / s)
+  const ax1 = Math.min(W, (vw - x) / s)
+  const ay1 = Math.min(H, (vh - y) / s)
+  if (ax1 <= ax0 || ay1 <= ay0) return
+  const kx = img.width / W
+  const ky = img.height / H
+  ctx.drawImage(img, ax0 * kx, ay0 * ky, (ax1 - ax0) * kx, (ay1 - ay0) * ky, x + ax0 * s, y + ay0 * s, (ax1 - ax0) * s, (ay1 - ay0) * s)
+}
+
+function fillBackground(ctx, vw, vh, inkMix, alpha = 1) {
+  const c = INK.map((v) => Math.round(v * inkMix))
+  ctx.globalAlpha = alpha
+  ctx.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`
+  ctx.fillRect(0, 0, vw, vh)
+  ctx.globalAlpha = 1
 }
 
 export default function CinematicIntro() {
   const { phase, setPhase } = useCinematicIntro()
-  const reduce = useReducedMotion()
-  const videoRef = useRef(null)
-  const [src] = useState(pickSource)
-  const [audioOn, setAudioOn] = useState(false)
-  const [buttonReady, setButtonReady] = useState(false)
-  const audio = useRef({ ctx: null, gain: null, connected: false, fadeRaf: 0 })
-  const timers = useRef([])
-
+  const canvasRef = useRef(null)
   const active = phase !== 'done'
 
   // Lock page scrolling while the intro owns the screen.
@@ -57,103 +129,7 @@ export default function CinematicIntro() {
     return () => document.documentElement.classList.remove('is-intro')
   }, [active])
 
-  const toWordmark = useCallback(() => {
-    setPhase((p) => (p === 'video' ? 'wordmark' : p))
-  }, [setPhase])
-
-  // Muted autoplay; any failure or stall falls through to the wordmark so the site is never blocked.
-  useEffect(() => {
-    if (phase !== 'video') return
-    const v = videoRef.current
-    if (!v) return
-    v.muted = true
-    const p = v.play()
-    if (p && typeof p.catch === 'function') p.catch(() => toWordmark())
-    const t = setTimeout(() => {
-      if (v.currentTime < 0.05) toWordmark()
-    }, START_TIMEOUT_MS)
-
-    let raf = 0
-    let buttonShown = false
-    const tick = () => {
-      // Driven by the video's own clock, so buffering or a late start delays the button with the footage.
-      if (!buttonShown && v.currentTime >= BUTTON_AT) {
-        buttonShown = true
-        setButtonReady(true)
-      }
-      if (v.currentTime >= VIDEO_CUT) {
-        toWordmark()
-        return
-      }
-      raf = requestAnimationFrame(tick)
-    }
-    raf = requestAnimationFrame(tick)
-    return () => {
-      clearTimeout(t)
-      cancelAnimationFrame(raf)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  // Phase timeline after the footage ends.
-  useEffect(() => {
-    const at = (ms, fn) => timers.current.push(setTimeout(fn, ms))
-    if (phase === 'wordmark') at(reduce ? 700 : WORDMARK_MS, () => setPhase('doors'))
-    if (phase === 'doors') at(reduce ? 900 : PUSH_MS, () => setPhase('settle'))
-    if (phase === 'settle') at(reduce ? 200 : SETTLE_MS, () => setPhase('done'))
-    return () => {
-      timers.current.forEach(clearTimeout)
-      timers.current = []
-    }
-  }, [phase, reduce, setPhase])
-
-  // Silent run: stop decoding once the picture is gone.
-  useEffect(() => {
-    if (phase === 'wordmark' && !audioOn) videoRef.current?.pause()
-  }, [phase, audioOn])
-
-  // Audio fade: begins as the doors part, reaches silence when the camera settles.
-  useEffect(() => {
-    if (phase !== 'doors' || !audioOn) return
-    const fadeSec = (reduce ? 1100 : PUSH_MS + SETTLE_MS - 150) / 1000
-    const a = audio.current
-    const v = videoRef.current
-    if (a.gain && a.ctx) {
-      const now = a.ctx.currentTime
-      a.gain.gain.cancelScheduledValues(now)
-      a.gain.gain.setValueAtTime(a.gain.gain.value, now)
-      a.gain.gain.linearRampToValueAtTime(0, now + fadeSec)
-    } else if (v) {
-      const from = v.volume
-      const start = performance.now()
-      const step = (t) => {
-        const k = Math.min(1, (t - start) / (fadeSec * 1000))
-        try {
-          v.volume = from * (1 - k)
-        } catch {
-          // volume is read-only on some mobile browsers
-        }
-        if (k < 1) a.fadeRaf = requestAnimationFrame(step)
-        else v.muted = true
-      }
-      a.fadeRaf = requestAnimationFrame(step)
-    }
-  }, [phase, audioOn, reduce])
-
-  // Teardown when the intro finishes: silence, stop, release audio resources.
-  useEffect(() => {
-    if (phase !== 'done') return
-    const a = audio.current
-    const v = videoRef.current
-    cancelAnimationFrame(a.fadeRaf)
-    if (v) {
-      v.muted = true
-      v.pause()
-    }
-    if (a.ctx && a.ctx.state !== 'closed') a.ctx.close().catch(() => {})
-  }, [phase])
-
-  // Skip with Escape (keyboard escape hatch; no visible replay/skip UI).
+  // Skip with Escape (keyboard escape hatch; no visible skip UI).
   useEffect(() => {
     if (!active) return
     const onKey = (e) => {
@@ -163,142 +139,150 @@ export default function CinematicIntro() {
     return () => window.removeEventListener('keydown', onKey)
   }, [active, setPhase])
 
-  const enterExperience = () => {
-    const v = videoRef.current
-    if (!v || audioOn) return // single activation only
-    const a = audio.current
-    try {
-      const AC = window.AudioContext || window.webkitAudioContext
-      if (AC && !a.connected) {
-        a.ctx = new AC()
-        const node = a.ctx.createMediaElementSource(v)
-        a.gain = a.ctx.createGain()
-        a.gain.gain.value = 0
-        node.connect(a.gain).connect(a.ctx.destination)
-        a.connected = true
-        a.ctx.resume?.()
-        a.gain.gain.linearRampToValueAtTime(AUDIO_LEVEL, a.ctx.currentTime + 0.6)
-      }
-    } catch {
-      a.gain = null
+  // Overlay lift → done.
+  useEffect(() => {
+    if (phase !== 'reveal') return
+    const t = setTimeout(() => setPhase('done'), REVEAL_MS)
+    return () => clearTimeout(t)
+  }, [phase, setPhase])
+
+  // The camera.
+  useEffect(() => {
+    if (phase !== 'playing') return
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const ctx = canvas.getContext('2d', { alpha: false })
+    if (!ctx) {
+      setPhase('done')
+      return
     }
-    if (!a.gain) {
-      try {
-        v.volume = AUDIO_LEVEL
-      } catch {
-        // ignore
-      }
+
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    const compact = Math.min(window.innerWidth, window.innerHeight) < 600 || window.matchMedia?.('(pointer: coarse)').matches
+    const wallCount = compact ? 3 : 5
+
+    let raf = 0
+    let cancelled = false
+    let start = 0
+    let geom = null
+    let imgs = null
+    let walls = []
+
+    const measure = () => {
+      const vw = canvas.clientWidth || window.innerWidth
+      const vh = canvas.clientHeight || window.innerHeight
+      const dprRaw = Math.min(window.devicePixelRatio || 1, 2)
+      const dpr = Math.min(dprRaw, Math.sqrt(4_200_000 / (vw * vh))) // cap the fill cost on huge screens
+      canvas.width = Math.round(vw * dpr)
+      canvas.height = Math.round(vh * dpr)
+      const hero = document.getElementById('home')
+      const r = hero?.getBoundingClientRect()
+      const scene = r && r.width > 0 ? { left: r.left, top: r.top, width: r.width, height: r.height } : { left: 0, top: 0, width: vw, height: vh }
+      geom = { vw, vh, dpr, rig: buildRig(vw, vh, scene) }
     }
-    v.muted = false // same element → sound is in sync with the current frame; nothing restarts
-    if (v.paused && phase !== 'done') v.play().catch(() => {})
-    setAudioOn(true)
-  }
+
+    const drawCamera = (cz, thick, fade, inkMix) => {
+      const { vw, vh, rig } = geom
+      fillBackground(ctx, vw, vh, inkMix)
+
+      const a = rig.artAt(cz)
+      drawPlane(ctx, imgs.art, a.x, a.y, a.s, vw, vh)
+
+      // Letter walls back to front, then the letter faces. Each slice fades out as it reaches the lens.
+      const nearFade = (dist) => smooth(0.008, 0.045, dist)
+      if (thick > 0.0005) {
+        for (let i = walls.length; i >= 1; i--) {
+          const p = rig.typeAt(cz, 1 + (thick * i) / walls.length)
+          if (!p) continue
+          ctx.globalAlpha = nearFade(p.dist)
+          drawPlane(ctx, walls[i - 1], p.x, p.y, p.s, vw, vh)
+        }
+      }
+      const p = rig.typeAt(cz, 1)
+      if (p) {
+        ctx.globalAlpha = nearFade(p.dist)
+        drawPlane(ctx, imgs.type, p.x, p.y, p.s, vw, vh)
+      }
+      ctx.globalAlpha = 1
+      if (fade < 1) fillBackground(ctx, vw, vh, 0, 1 - fade)
+    }
+
+    // Draws the intro at time t (ms); returns true once the camera has come to rest.
+    const render = (t) => {
+      ctx.setTransform(geom.dpr, 0, 0, geom.dpr, 0, 0)
+      const { vw, vh, rig } = geom
+      if (reduce) {
+        drawCamera(0, 0, smooth(0, R_FADE, t), 0)
+        const m = smooth(R_HOLD, R_HOLD + R_DISSOLVE, t)
+        if (m > 0) {
+          fillBackground(ctx, vw, vh, 1, m)
+          ctx.globalAlpha = m
+          drawPlane(ctx, imgs.art, rig.final.x, rig.final.y, rig.final.s, vw, vh)
+          ctx.globalAlpha = 1
+        }
+        return t >= R_HOLD + R_DISSOLVE
+      }
+      const cz = depthAt(t, rig.czEnd)
+      const thick = WALL_DEPTH * smooth(THICK_FROM, THICK_TO, t)
+      drawCamera(cz, thick, smooth(0, FADE_IN, t), smooth(T_CROSS - 200, T_END, t))
+      return t >= T_END
+    }
+
+    const frame = (now) => {
+      if (cancelled) return
+      if (!start) start = now
+      if (render(now - start)) {
+        setPhase('reveal')
+        return
+      }
+      raf = requestAnimationFrame(frame)
+    }
+
+    // Dev-only: ?introAt=<ms> holds the intro on that moment, for checking individual frames.
+    const freezeAt = import.meta.env.DEV ? Number(new URLSearchParams(window.location.search).get('introAt')) : NaN
+
+    const timeout = setTimeout(() => {
+      if (!imgs) setPhase('done') // never block the site on the artwork
+    }, LOAD_TIMEOUT_MS)
+
+    Promise.all([loadImage(VICE_ART.typeSrc), loadImage(VICE_ART.artSrc)])
+      .then(([type, art]) => {
+        if (cancelled) return
+        clearTimeout(timeout)
+        imgs = { type, art }
+        walls = reduce ? [] : makeWalls(type, wallCount)
+        measure()
+        if (freezeAt > 0) render(freezeAt)
+        else raf = requestAnimationFrame(frame)
+      })
+      .catch(() => {
+        if (!cancelled) setPhase('done')
+      })
+
+    const onResize = () => {
+      if (!imgs) return
+      measure()
+      if (freezeAt > 0) render(freezeAt)
+    }
+    window.addEventListener('resize', onResize)
+
+    return () => {
+      cancelled = true
+      clearTimeout(timeout)
+      cancelAnimationFrame(raf)
+      window.removeEventListener('resize', onResize)
+    }
+  }, [phase, setPhase])
 
   if (phase === 'done') return null
 
-  const doorsOpen = phase === 'doors' || phase === 'settle'
-  const showVideo = phase === 'video'
-  const showButton = !audioOn && buttonReady && (phase === 'video' || phase === 'wordmark')
-
   return (
-    <div className="fixed inset-0 z-[90] pointer-events-none" aria-hidden={doorsOpen ? 'true' : undefined}>
-      {/* Trailer footage */}
-      <div
-        className={`absolute inset-0 bg-black flex items-center justify-center transition-opacity duration-150 ${
-          showVideo ? 'opacity-100 pointer-events-auto' : 'opacity-0'
-        }`}
-      >
-        <video
-          ref={videoRef}
-          src={src}
-          poster="/intro/intro-poster.jpg"
-          muted
-          playsInline
-          autoPlay
-          preload="auto"
-          disablePictureInPicture
-          disableRemotePlayback
-          onEnded={toWordmark}
-          onError={toWordmark}
-          aria-label="Cinematic introduction"
-          className="h-full w-full object-cover landscape:w-[min(100vw,135svh)] portrait:h-[min(100svh,135vw)]"
-          style={{ objectPosition: '50% 35%' }}
-        />
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_55%,rgba(0,0,0,0.65)_100%)]" />
-      </div>
-
-      {/* HACKQUINOX elevator doors */}
-      {!showVideo && (
-        <>
-          {reduce ? (
-            <motion.div
-              initial={{ opacity: 1 }}
-              animate={{ opacity: doorsOpen ? 0 : 1 }}
-              transition={{ duration: 0.8 }}
-              className="absolute inset-0 bg-ink flex items-center justify-center"
-            >
-              <Wordmark />
-            </motion.div>
-          ) : (
-            <>
-              {['left', 'right'].map((side) => (
-                <motion.div
-                  key={side}
-                  initial={{ x: 0 }}
-                  animate={{ x: doorsOpen ? (side === 'left' ? '-101%' : '101%') : 0 }}
-                  transition={{ duration: DOORS_MS / 1000, ease: DOOR_EASE }}
-                  className={`absolute inset-y-0 w-1/2 overflow-hidden bg-ink ${side === 'left' ? 'left-0' : 'right-0'}`}
-                  style={{
-                    boxShadow:
-                      side === 'left' ? 'inset -18px 0 30px -20px rgba(0,0,0,0.9)' : 'inset 18px 0 30px -20px rgba(0,0,0,0.9)',
-                  }}
-                >
-                  <div
-                    className="absolute inset-y-0 w-screen flex items-center justify-center"
-                    style={{ left: side === 'left' ? 0 : '-50vw' }}
-                  >
-                    <motion.div
-                      initial={{ opacity: 0, scale: 1.08, letterSpacing: '0.12em' }}
-                      animate={{ opacity: 1, scale: 1, letterSpacing: '0em' }}
-                      transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
-                    >
-                      <Wordmark />
-                    </motion.div>
-                  </div>
-                </motion.div>
-              ))}
-
-              {/* Door seam: a thin horizon of light that flares just before the doors part */}
-              <motion.div
-                aria-hidden="true"
-                initial={{ opacity: 0, scaleY: 0.2 }}
-                animate={{ opacity: doorsOpen ? 0 : [0, 0, 1], scaleY: doorsOpen ? 1 : [0.2, 0.2, 1] }}
-                transition={{ duration: doorsOpen ? 0.3 : WORDMARK_MS / 1000, times: doorsOpen ? undefined : [0, 0.7, 1] }}
-                className="absolute left-1/2 top-0 h-full w-px -translate-x-1/2 bg-gradient-to-b from-transparent via-champagne to-transparent"
-              />
-            </>
-          )}
-        </>
-      )}
-
-      {/* ENTER EXPERIENCE — optional sound activation */}
-      <AnimatePresence>
-        {showButton && (
-          <motion.button
-            key="enter"
-            type="button"
-            onClick={enterExperience}
-            aria-label="Enter experience: turn on the trailer sound"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1, transition: { duration: 1.1, ease: [0.22, 1, 0.36, 1] } }}
-            exit={{ opacity: 0, transition: { duration: 0.35 } }}
-            className="group pointer-events-auto absolute bottom-[max(1.75rem,5svh)] left-1/2 -translate-x-1/2 inline-flex items-center gap-3 whitespace-nowrap min-h-11 px-6 sm:px-7 py-3 border border-gold/60 bg-ink/55 text-champagne label-caps !tracking-[0.3em] [text-shadow:0_1px_8px_rgba(0,0,0,0.6)] hover:border-gold hover:bg-gold hover:text-ink hover:[text-shadow:none] transition-colors duration-300 cursor-pointer"
-          >
-            <span aria-hidden="true" className="text-gold text-[0.7rem] transition-colors duration-300 group-hover:text-ink">▶</span>
-            <span>Enter Experience</span>
-          </motion.button>
-        )}
-      </AnimatePresence>
+    <div
+      aria-hidden="true"
+      className="fixed inset-0 z-[90] bg-black pointer-events-none transition-opacity ease-[cubic-bezier(0.22,1,0.36,1)]"
+      style={{ opacity: phase === 'reveal' ? 0 : 1, transitionDuration: `${REVEAL_MS}ms` }}
+    >
+      <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
     </div>
   )
 }

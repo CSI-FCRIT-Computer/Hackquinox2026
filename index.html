@@ -5,8 +5,9 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>HACKQUINOX 3.0 — The Road to Vice City</title>
-    <link rel="preload" as="image" type="image/avif" href="/scenes/hero-balcony-desktop.avif" media="(min-width: 768px)" />
-    <link rel="preload" as="image" type="image/avif" href="/scenes/hero-balcony-mobile.avif" media="(max-width: 767px)" />
+    <!-- Intro + hero artwork: the illustration plane doubles as the hero background -->
+    <link rel="preload" as="image" type="image/webp" href="/scenes/vice-characters.webp" fetchpriority="high" />
+    <link rel="preload" as="image" type="image/webp" href="/intro/vice-type.webp" fetchpriority="high" />
     <script>
       // Lock scrolling from the first paint (same rule as useExploreGate): every load, including a
       // reload, opens locked on the hero; only a fresh deep link into a section starts unlocked.
