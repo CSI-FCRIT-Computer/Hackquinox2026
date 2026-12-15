@@ -48,10 +48,15 @@ const TYPE = '"Special Elite", "Courier New", monospace'
 const GOTHIC = '"League Gothic", "Anton", sans-serif'
 const INK = '#2A2118'
 const STAMP = '#A63A2B'
-const MANILA = '#D3B684'
-const MANILA_BACK = '#B4935D'
+// vintage parchment folders: body, light catching the top, darker edges, typed text
+const MANILA = '#D8BE88'
+const MANILA_LIGHT = '#E9D6AA'
+const MANILA_BACK = '#B99B66'
+const FOLDER_INK = '#51402C'
 const SHEET = '#EDE5D3'
 const GRAIN = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.3 0 0 0 0 0.22 0 0 0 0 0.12 0 0 0 .14 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`
+// long paper fibres running across the sheet, under the fine grain
+const FIBRE = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012 .42' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.32 0 0 0 0 0.25 0 0 0 0 0.17 0 0 0 .16 -.03'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E")`
 // worn edges and a coffee-ring-ish stain, so no two covers look printed
 const WEAR = [
   'radial-gradient(ellipse 120% 95% at 45% 40%, transparent 55%, rgba(90,60,25,.28))',
@@ -60,7 +65,13 @@ const WEAR = [
 // patchy ink for stamps
 const STAMP_MASK = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='s'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.7' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -2.6 0 0 0 2.15'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23s)'/%3E%3C/svg%3E")`
 const stampInk = { color: STAMP, borderColor: STAMP, maskImage: STAMP_MASK, WebkitMaskImage: STAMP_MASK }
-const paper = (color) => ({ backgroundColor: color, backgroundImage: `${WEAR.join(', ')}, ${GRAIN}` })
+const paper = (color) => ({ backgroundColor: color, backgroundImage: `${WEAR.join(', ')}, ${FIBRE}, ${GRAIN}` })
+// a folder cover: light falling across the top, edges darkened and handled
+const folder = {
+  ...paper(MANILA),
+  backgroundImage: `linear-gradient(155deg, ${MANILA_LIGHT}d9, ${MANILA_LIGHT}00 38%, transparent 72%, rgba(81,64,44,.14)), ${paper(MANILA).backgroundImage}`,
+  boxShadow: `inset 0 0 0 1px ${MANILA_BACK}, inset 0 0 22px ${MANILA_BACK}b3, inset 0 1px 0 ${MANILA_LIGHT}`,
+}
 
 // Per file: resting angle, angle in the pile, where the folder's tab sits.
 const LOOK = [
@@ -77,7 +88,7 @@ const smooth = (t) => t * t * (3 - 2 * t)
 // The front cover of a folder; sizes in cqw of the cover so it scales as one object.
 function Cover({ domain, i }) {
   return (
-    <div className="@container absolute inset-0 overflow-hidden" style={{ ...paper(MANILA), color: INK, fontFamily: TYPE }}>
+    <div className="@container absolute inset-0 overflow-hidden" style={{ ...folder, color: FOLDER_INK, fontFamily: TYPE }}>
       <div className="flex justify-between px-[7%] pt-[6%] text-[3.6cqw] tracking-[0.12em] opacity-75">
         <span>FILE {fileNo(i)}</span>
         <span>HQX / 3.0</span>
@@ -136,7 +147,10 @@ function FileCard({ domain, i, dx, maxDx, onOpen, reduce }) {
       >
         {/* back of the folder, with its tab */}
         <span className="absolute inset-x-0 bottom-0 top-[5%] rounded-[2px] shadow-[0_18px_40px_rgba(0,0,0,.55)]" style={paper(MANILA_BACK)} />
-        <span className="absolute top-0 h-[7%] w-[32%] rounded-t-[6px]" style={{ ...paper(MANILA_BACK), left: tab }} />
+        <span
+          className="absolute top-0 h-[7%] w-[32%] rounded-t-[6px] shadow-[inset_0_1px_0_rgba(233,214,170,.7)]"
+          style={{ ...paper(MANILA_BACK), left: tab }}
+        />
         {/* briefing sheets sticking out of the side */}
         <span className="absolute bottom-[4%] left-[8%] right-[1%] top-[10%] rotate-[1.2deg]" style={paper('#E4DCC8')} />
         <span className="absolute bottom-[2%] left-[8%] right-[2.5%] top-[13%] -rotate-[0.6deg]" style={paper(SHEET)}>
@@ -321,7 +335,7 @@ function Briefing({ domain, i, onClose, reduce }) {
                 </span>
               </Field>
               <Field label="CLEARANCE">
-                All registered teams. Source <span aria-hidden="true" className="inline-block h-[0.95em] w-24 translate-y-[0.15em] bg-[#1D1710]" />
+                All registered teams.
               </Field>
             </dl>
             <div className="mt-8 flex justify-end">
@@ -341,7 +355,7 @@ function Briefing({ domain, i, onClose, reduce }) {
               animate={wide ? { rotateY: -180 } : { rotateX: 180 }}
               exit={{ rotateY: 0, rotateX: 0, transition: { ...SWING, duration: 0.7 } }}
             >
-              <div className="absolute inset-0 [backface-visibility:hidden]" style={wide ? undefined : paper(MANILA)}>
+              <div className="absolute inset-0 [backface-visibility:hidden]" style={wide ? undefined : folder}>
                 {wide && <Cover domain={domain} i={i} />}
               </div>
               {/* inside of the cover: the photo, clipped on */}
