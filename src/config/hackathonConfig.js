@@ -202,13 +202,10 @@ export const hackathonConfig = {
 
   sponsors: [
     {
-      category: 'Title Sponsors',
-      description: 'Premier partners powering the flagship hackathon experience.',
-      gridCols: 'grid-cols-1 sm:grid-cols-2 max-w-3xl mx-auto',
-      items: [
-        { name: 'Title Sponsor 01', slot: 'Logo Placeholder', imageUrl: null },
-        { name: 'Title Sponsor 02', slot: 'Logo Placeholder', imageUrl: null },
-      ],
+      category: 'Title Sponsor',
+      description: 'The premier partner powering the flagship hackathon experience.',
+      gridCols: 'grid-cols-1 max-w-3xl mx-auto',
+      items: [{ name: 'Title Sponsor', slot: 'Logo Placeholder', imageUrl: null }],
     },
     {
       category: 'Technical Sponsors',

@@ -1,6 +1,6 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { ExploreGateProvider, useExploreGate } from './hooks/useExploreGate'
-import { CinematicIntroProvider } from './hooks/useCinematicIntro'
+import { CinematicIntroProvider, useCinematicIntro } from './hooks/useCinematicIntro'
 import { SoundProvider } from './hooks/useSound'
 import SoundToggle from './components/SoundToggle'
 import CinematicIntro from './components/intro/CinematicIntro'
@@ -35,6 +35,32 @@ function SkipLink() {
   )
 }
 
+// The sections below the hero are built only once the intro has finished (or the visitor heads in): building
+// them all at load laid out the whole page twice while the intro was playing. The page is locked to the hero
+// until Explore, so nothing visible changes.
+function BelowHero() {
+  const { phase } = useCinematicIntro()
+  const { state } = useExploreGate()
+  const due = phase === 'done' || state !== 'locked'
+  const [ready, setReady] = useState(phase === 'done' && state === 'open') // a deep link needs its section at once
+  useEffect(() => {
+    if (!due || ready) return
+    const t = setTimeout(() => setReady(true), state === 'locked' ? 300 : 0)
+    return () => clearTimeout(t)
+  }, [due, ready, state])
+  if (!ready) return null
+  return (
+    <>
+      {/* The pieces of the shattered hero window: each lands as its section when scrolled to */}
+      {[About, Domains, Timeline, Prizes, Sponsors, FAQ, Contact].map((Section, i) => (
+        <ShardSection key={i} index={i} fade={Section !== About}>
+          <Section />
+        </ShardSection>
+      ))}
+    </>
+  )
+}
+
 export default function App() {
   useEffect(() => {
     if ('scrollRestoration' in window.history) {
@@ -61,12 +87,7 @@ export default function App() {
 
         <main>
           <Hero />
-          {/* The pieces of the shattered hero window: each lands as its section when scrolled to */}
-          {[About, Domains, Timeline, Prizes, Sponsors, FAQ, Contact].map((Section, i) => (
-            <ShardSection key={i} index={i} fade={Section !== About}>
-              <Section />
-            </ShardSection>
-          ))}
+          <BelowHero />
         </main>
 
         <Footer />

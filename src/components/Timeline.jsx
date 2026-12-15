@@ -115,10 +115,16 @@ function Postcard({ region, i, reduce, onLeg }) {
 
   const accent = INK_ACCENT[region.id]
   const set = (ext) => `/postcards/${region.id}-1280.${ext} 1280w, /postcards/${region.id}-full.${ext} 2552w`
-  const photo = (
-    <picture>
+  // the stamp on the back uses the same sources, so each postcard downloads once
+  const sources = (
+    <>
       <source type="image/avif" srcSet={set('avif')} sizes="(min-width: 1024px) 44vw, 92vw" />
       <source type="image/webp" srcSet={set('webp')} sizes="(min-width: 1024px) 44vw, 92vw" />
+    </>
+  )
+  const photo = (
+    <picture>
+      {sources}
       <img
         src={`/postcards/${region.id}-full.jpg`}
         alt={`Postcard: ${region.regionName}, Leonida`}
@@ -152,7 +158,10 @@ function Postcard({ region, i, reduce, onLeg }) {
           mask: 'radial-gradient(circle at 50% 50%, #000 62%, transparent 64%) 0 0 / 1.6cqw 1.6cqw, linear-gradient(#000,#000) 0.8cqw 0.8cqw / calc(100% - 1.6cqw) calc(100% - 1.6cqw) no-repeat',
         }}
       >
-        <img src={`/postcards/${region.id}-1280.webp`} alt="" className="h-full w-full object-cover" />
+        <picture>
+          {sources}
+          <img src={`/postcards/${region.id}-full.jpg`} alt="" loading="lazy" className="h-full w-full object-cover" />
+        </picture>
       </div>
       {/* postmark with the date */}
       <div

@@ -1,4 +1,5 @@
-import { motion, useScroll, useTransform, useReducedMotion } from 'framer-motion'
+import { useState } from 'react'
+import { motion, useMotionValueEvent, useScroll, useTransform, useReducedMotion } from 'framer-motion'
 
 /*
  * The city behind every section, alive as you read down the page: the dusk glow on the horizon fades and the sky
@@ -33,30 +34,53 @@ const WINDOWS = TOWERS.flatMap(([x0, x1, y0, y1]) => {
 // A box with the photo's proportions that covers the screen (like object-cover), so layers can be placed in photo coordinates.
 const COVER = 'absolute left-1/2 top-1/2 w-[max(100vw,177.78vh)] aspect-[1344/756] -translate-x-1/2 -translate-y-1/2'
 
+// The lit area of the skyline, in image pixels; each group of windows is drawn once onto a canvas covering it, so the
+// page composites five layers instead of hundreds of glowing elements.
+const LIT = { x0: 570, y0: 330, x1: 1342, y1: 500 }
+const DRAW_SCALE = 2 // canvas pixels per image pixel: sharp at the backdrop's usual sizes
+
+function drawGroup(canvas, g) {
+  if (!canvas || canvas.dataset.drawn) return
+  canvas.dataset.drawn = '1'
+  const ctx = canvas.getContext('2d')
+  ctx.scale(DRAW_SCALE, DRAW_SCALE)
+  ctx.shadowBlur = 4
+  for (const w of WINDOWS) {
+    if (w.g !== g) continue
+    ctx.fillStyle = w.warm ? '#FFD9A3' : '#BFE8F2'
+    ctx.shadowColor = w.warm ? 'rgba(255,190,120,.8)' : 'rgba(150,220,240,.7)'
+    // window spans 0.17% × 0.42% of the photo, as before
+    ctx.fillRect((w.x / 100) * IMG_W - LIT.x0, (w.y / 100) * IMG_H - LIT.y0, 0.0017 * IMG_W, 0.0042 * IMG_H)
+  }
+}
+
 function WindowGroup({ g, progress }) {
   const at = GROUP_AT[g]
   const opacity = useTransform(progress, [at, at + 0.06], [0, 0.8])
   return (
-    <motion.div className="absolute inset-0 will-change-[opacity]" style={{ opacity }}>
-      {WINDOWS.filter((w) => w.g === g).map((w, i) => (
-        <span
-          key={i}
-          className="absolute w-[0.17%] h-[0.42%]"
-          style={{
-            left: `${w.x}%`,
-            top: `${w.y}%`,
-            background: w.warm ? '#FFD9A3' : '#BFE8F2',
-            boxShadow: `0 0 4px ${w.warm ? 'rgba(255,190,120,.8)' : 'rgba(150,220,240,.7)'}`,
-          }}
-        />
-      ))}
-    </motion.div>
+    <motion.canvas
+      ref={(el) => drawGroup(el, g)}
+      width={(LIT.x1 - LIT.x0) * DRAW_SCALE}
+      height={(LIT.y1 - LIT.y0) * DRAW_SCALE}
+      className="absolute will-change-[opacity]"
+      style={{
+        opacity,
+        left: `${(LIT.x0 / IMG_W) * 100}%`,
+        top: `${(LIT.y0 / IMG_H) * 100}%`,
+        width: `${((LIT.x1 - LIT.x0) / IMG_W) * 100}%`,
+        height: `${((LIT.y1 - LIT.y0) / IMG_H) * 100}%`,
+      }}
+    />
   )
 }
 
 export default function PersistentCityBackdrop() {
   const reduce = useReducedMotion()
-  const { scrollYProgress } = useScroll()
+  const { scrollY, scrollYProgress } = useScroll()
+  // The hero's picture covers this whole layer at the top of the page: hold the loops (helicopter, shimmer) until
+  // the visitor scrolls past it, so they cost nothing while unseen.
+  const [hidden, setHidden] = useState(true)
+  useMotionValueEvent(scrollY, 'change', (y) => setHidden(y < window.innerHeight * 0.5))
   const yShift = useTransform(scrollYProgress, [0, 1], ['0%', reduce ? '0%' : '-6%'])
   const scaleShift = useTransform(scrollYProgress, [0, 1], [1.04, reduce ? 1.04 : 1.09])
   // dusk → night
@@ -64,7 +88,10 @@ export default function PersistentCityBackdrop() {
   const night = useTransform(scrollYProgress, [0.08, 0.8], [0, 1])
 
   return (
-    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#080F20]">
+    <div
+      aria-hidden="true"
+      className={`pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#080F20] ${hidden ? 'backdrop-still' : ''}`}
+    >
       <motion.div style={{ y: yShift, scale: scaleShift }} className="absolute inset-0 will-change-transform">
         <div className={COVER}>
           <picture>

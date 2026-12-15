@@ -15,7 +15,8 @@ import { PIECES, aboutUnroll, buildPieces, checkPieces, measureGlass } from './g
  *              About's piece instead comes to rest upright at the top centre of the newspaper, catches the light
  *              as the paper starts to unroll from beneath it (About), and dissolves once the paper is fully out.
  * Performance: shapes, clip paths and section positions are computed once (and on resize); each frame only writes
- * transforms and opacities, from one rAF per scroll change. Phones skip the backdrop blur and the picture trace.
+ * transforms and opacities, from one rAF per scroll change. No backdrop blur (a live blur on seven moving layers was
+ * the costliest thing on the page); phones also skip the picture trace.
  */
 
 // Waiting spots (fractions of the screen), left and right edges alternately, spaced down the screen.
@@ -24,7 +25,6 @@ const TILT = [-10, 14, -16, 9, -12, 17, -8] // deg, once broken
 const SPIN = [0.01, -0.012, 0.009, -0.014, 0.011, -0.008, 0.013] // deg per px scrolled
 const SIZE = [1, 0.8, 1.2, 0.9, 1.1, 0.85, 1.15]
 const PUSH = 1.07 // the Explore shot's camera push, which the shatter starts from
-const REFRACT = 'blur(1.5px) brightness(1.1) saturate(1.3)'
 const SHEEN =
   'linear-gradient(125deg, rgba(255,255,255,0.42) 0%, rgba(255,255,255,0.08) 30%, rgba(160,210,255,0.06) 55%, rgba(255,255,255,0.22) 80%, rgba(255,255,255,0.06) 100%), rgba(200,225,255,0.08)'
 const SHEEN_LITE = 'linear-gradient(125deg, rgba(255,255,255,0.32), rgba(190,220,255,0.1) 45%, rgba(255,255,255,0.2))'
@@ -52,7 +52,6 @@ function Field({ g, scroll, shatter, pushed, hidden }) {
   useEffect(() => {
     const { vw, vh, unit } = g
     const fly = lite ? Math.max(38, 0.12 * vw) : Math.max(56, 0.1 * Math.min(vw, vh))
-    const blurOn = pieces.map(() => false)
     let tops = []
     let anchors = [] // where each piece comes to rest: the section's top, or its [data-shard-anchor]
 
@@ -125,11 +124,6 @@ function Field({ g, scroll, shatter, pushed, hidden }) {
         sheen.style.opacity = Math.min(1, B * (0.8 + 0.2 * Math.sin(Math.PI * L)) + 0.6 * flare)
         sheen.style.filter = flare > 0.01 ? `brightness(${(1 + flare).toFixed(2)})` : ''
         edge.style.opacity = B
-        const blur = !lite && B > 0.02
-        if (blur !== blurOn[i]) {
-          blurOn[i] = blur
-          s.backdropFilter = blur ? REFRACT : 'none'
-        }
       })
     }
 
@@ -181,6 +175,8 @@ function Field({ g, scroll, shatter, pushed, hidden }) {
             ...(g.fill && { background: g.fill, backgroundSize: `${g.vw}px ${g.vh}px`, backgroundPosition: `${-P.x0}px ${-P.y0}px` }),
             clipPath: `polygon(${P.pts.map(([x, y]) => `${(x - P.x0).toFixed(1)}px ${(y - P.y0).toFixed(1)}px`).join(',')})`,
             backfaceVisibility: 'hidden',
+            // own GPU layers, so frames only move and fade them (without this a fast flick re-drew every piece)
+            willChange: 'transform, opacity',
           }}
         >
           <img
@@ -196,11 +192,12 @@ function Field({ g, scroll, shatter, pushed, hidden }) {
               height: g.rect.height,
               transform: pushed ? `scale(${PUSH})` : undefined,
               transformOrigin: `${g.muzzle.x - g.rect.left}px ${g.muzzle.y - g.rect.top}px`,
+              willChange: 'opacity',
             }}
           />
-          <div className="absolute inset-0" style={{ background: lite ? SHEEN_LITE : SHEEN }} />
+          <div className="absolute inset-0 will-change-[opacity]" style={{ background: lite ? SHEEN_LITE : SHEEN }} />
           {/* bright cut edge */}
-          <svg className="absolute inset-0 h-full w-full" viewBox={`0 0 ${P.w} ${P.h}`} preserveAspectRatio="none">
+          <svg className="absolute inset-0 h-full w-full will-change-[opacity]" viewBox={`0 0 ${P.w} ${P.h}`} preserveAspectRatio="none">
             <polygon
               points={P.pts.map(([x, y]) => `${(x - P.x0).toFixed(1)},${(y - P.y0).toFixed(1)}`).join(' ')}
               fill="none"

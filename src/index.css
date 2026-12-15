@@ -184,3 +184,11 @@ html.is-intro body {
   text-shadow: none;
   filter: drop-shadow(0 2px 0 rgba(11, 14, 20, 0.7));
 }
+
+/* backdrop loops held while the hero covers the backdrop (PersistentCityBackdrop) */
+.backdrop-still .heli,
+.backdrop-still .heli-rotor,
+.backdrop-still .heli-beacon,
+.backdrop-still .bay-ripple {
+  animation-play-state: paused;
+}

@@ -6,7 +6,7 @@ const EASE = [0.22, 1, 0.36, 1]
 
 // Slot scale per tier: the first tier is the most prominent, later tiers step down.
 const TIER_LAYOUT = [
-  { slot: 'h-32 sm:h-36', cols: 'grid-cols-1 sm:grid-cols-2', name: 'text-xl sm:text-2xl', logo: 'max-h-16' },
+  { slot: 'h-32 sm:h-36', cols: 'grid-cols-1', name: 'text-xl sm:text-2xl', logo: 'max-h-16' },
   { slot: 'h-28', cols: 'grid-cols-1 sm:grid-cols-3', name: 'text-lg', logo: 'max-h-12' },
   { slot: 'h-24', cols: 'grid-cols-2 sm:grid-cols-4', name: 'text-base', logo: 'max-h-10' },
   { slot: 'h-24', cols: 'grid-cols-1 sm:grid-cols-3', name: 'text-base', logo: 'max-h-10' },
