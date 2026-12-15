@@ -14,7 +14,7 @@ const FADE_IN = 0.4 // back in over the first moment after 0:14, so the loop joi
 const VOLUME = 0.55
 const FADE_MS = 900
 
-const SoundContext = createContext({ available: false, on: false, start: () => {}, toggle: () => {} })
+const SoundContext = createContext({ available: false, on: false, blocked: false, start: () => {}, toggle: () => {} })
 
 export function SoundProvider({ children }) {
   const audio = useRef(null)
@@ -22,6 +22,7 @@ export function SoundProvider({ children }) {
   const level = useRef(0) // the on/off fade; the loop-join dip is applied on top of it
   const [available, setAvailable] = useState(false)
   const [on, setOn] = useState(false)
+  const [blocked, setBlocked] = useState(false) // the browser refused to play (sound blocked for the site)
 
   useEffect(() => {
     const a = new Audio()
@@ -68,12 +69,18 @@ export function SoundProvider({ children }) {
     const a = audio.current
     if (!a) return
     a.currentTime = START
+    // some browsers drop a seek made before the file's details have loaded: seek again once they have
+    if (a.readyState < 1) a.addEventListener('loadedmetadata', () => (a.currentTime = START), { once: true })
     a.play().then(
       () => {
         setOn(true)
+        setBlocked(false)
         rampTo(VOLUME)
       },
-      () => setOn(false) // blocked or missing file: stay silent
+      (err) => {
+        setOn(false) // blocked or missing file: stay silent
+        if (err?.name === 'NotAllowedError') setBlocked(true)
+      }
     )
   }, [rampTo])
 
@@ -83,6 +90,19 @@ export function SoundProvider({ children }) {
   }, [rampTo])
 
   const toggle = useCallback(() => (on ? stop() : play()), [on, play, stop])
+
+  // Refused at Enter: try again on the visitor's next tap or key press (that is a fresh gesture).
+  useEffect(() => {
+    if (!blocked) return
+    const retry = () => play()
+    const opts = { once: true, capture: true }
+    window.addEventListener('pointerdown', retry, opts)
+    window.addEventListener('keydown', retry, opts)
+    return () => {
+      window.removeEventListener('pointerdown', retry, opts)
+      window.removeEventListener('keydown', retry, opts)
+    }
+  }, [blocked, play])
 
   // Loop the 0:14–0:37 segment, with the volume dip at the join. Checked every frame (timeupdate fires only
   // ~4×/s, which would overshoot 0:37 and make the dip steppy).
@@ -110,7 +130,7 @@ export function SoundProvider({ children }) {
     return () => document.removeEventListener('visibilitychange', onVis)
   }, [on])
 
-  const value = useMemo(() => ({ available, on, start: play, toggle }), [available, on, play, toggle])
+  const value = useMemo(() => ({ available, on, blocked, start: play, toggle }), [available, on, blocked, play, toggle])
   return <SoundContext.Provider value={value}>{children}</SoundContext.Provider>
 }
 

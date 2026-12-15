@@ -9,9 +9,10 @@ const COVER_MS = 1000 // GunshotTransition: the shot and the cracked glass (its 
 // Reveal: the window shatters, a beat to take it in, then a deliberate glide down to About (HeroGlass and
 // GunshotTransition read SHATTER_MS).
 export const SHATTER_MS = 700
-const PAUSE_MS = 900
+const PAUSE_MS = 400
 const GLIDE_MS = 1700
 export const REVEAL_MS = SHATTER_MS + PAUSE_MS + GLIDE_MS
+const QUICK_MS = 700 // menu links: a quick glide to the section, never the gunshot
 const FAILSAFE_MS = COVER_MS + REVEAL_MS + 1500 // the lock is always released, even if a timer/frame is lost
 const SCROLL_KEYS = new Set([' ', 'Spacebar', 'PageDown', 'PageUp', 'ArrowDown', 'ArrowUp', 'End', 'Home'])
 
@@ -199,9 +200,41 @@ export function ExploreGateProvider({ children }) {
     [state, phase, glideTo]
   )
 
-  const value = useMemo(
-    () => ({ state, phase, isOpen: state === 'open', enter, coverMs: COVER_MS }),
+  // Menu links: once the visitor is in, a quick glide from wherever they are (the gunshot is Explore's alone).
+  // Any wheel, touch or key press hands the page straight back to them.
+  const goTo = useCallback(
+    (hash) => {
+      if (state !== 'open' || phase !== null) return hash === '#home' ? undefined : enter(hash) // not in yet, or mid-shot: the gate's own way in (already home)
+      if (prefersReducedMotion()) return jumpTo(hash)
+      const to = scrollTargetOf(hash)
+      if (to === null) return
+      cancelAnimationFrame(glide.current)
+      const from = window.scrollY
+      const t0 = performance.now()
+      const EVENTS = ['wheel', 'touchstart', 'keydown']
+      const release = () => EVENTS.forEach((ev) => window.removeEventListener(ev, stop))
+      function stop() {
+        cancelAnimationFrame(glide.current)
+        release()
+      }
+      EVENTS.forEach((ev) => window.addEventListener(ev, stop, { passive: true }))
+      const step = (now) => {
+        const t = Math.min(1, (now - t0) / QUICK_MS)
+        window.scrollTo({ top: from + (to - from) * easeInOut(t), behavior: 'instant' })
+        if (t < 1) glide.current = requestAnimationFrame(step)
+        else {
+          release()
+          markArrived(hash)
+        }
+      }
+      glide.current = requestAnimationFrame(step)
+    },
     [state, phase, enter]
+  )
+
+  const value = useMemo(
+    () => ({ state, phase, isOpen: state === 'open', enter, goTo, coverMs: COVER_MS }),
+    [state, phase, enter, goTo]
   )
 
   return <GateContext.Provider value={value}>{children}</GateContext.Provider>

@@ -61,7 +61,7 @@ export default function Sponsors() {
                       />
                     ) : (
                       <>
-                        <span className={`font-editorial italic text-champagne/85 group-hover:text-champagne transition-colors ${layout.name}`}>
+                        <span className={`font-editorial text-champagne/85 group-hover:text-champagne transition-colors ${layout.name}`}>
                           {partner.name}
                         </span>
                         <span className="mt-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-sand/45">

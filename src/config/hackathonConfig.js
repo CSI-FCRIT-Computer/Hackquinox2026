@@ -186,55 +186,18 @@ export const hackathonConfig = {
   ],
 
   prizes: {
+    // Listed in reveal order, third to first. Amounts in rupees (final).
     tiers: [
-      {
-        rank: 'First Prize',
-        position: '01 • Grand Winner',
-        tierLevel: 'primary',
-        amountPlaceholder: 'Cash Prize Pool (TBD)',
-        perks: [
-          'Winner Trophy & Official Merit Certificates',
-          'Exclusive Hackathon Goodies & Swag Kit',
-          'Featured Spotlight & Partner Perks (TBD)',
-        ],
-      },
-      {
-        rank: 'Second Prize',
-        position: '02 • First Runner-Up',
-        tierLevel: 'secondary',
-        amountPlaceholder: 'Cash Prize Pool (TBD)',
-        perks: [
-          'Runner-Up Trophy & Official Merit Certificates',
-          'Hackathon Goodies & Swag Kit',
-          'Partner Credits & Recognition (TBD)',
-        ],
-      },
-      {
-        rank: 'Third Prize',
-        position: '03 • Second Runner-Up',
-        tierLevel: 'tertiary',
-        amountPlaceholder: 'Cash Prize Pool (TBD)',
-        perks: [
-          'Second Runner-Up Trophy & Merit Certificates',
-          'Hackathon Goodies & Swag Kit',
-          'Community Recognition & Perks (TBD)',
-        ],
-      },
+      { position: '03', label: 'Second Runner-Up', amount: 5000 },
+      { position: '02', label: 'First Runner-Up', amount: 8000 },
+      { position: '01', label: 'Grand Winner', amount: 10000 },
     ],
     specialAwards: [
-      {
-        title: 'Best Innovation Award',
-        detail: 'Award details & goodies (TBD)',
-      },
-      {
-        title: 'Best UI / UX Design',
-        detail: 'Award details & goodies (TBD)',
-      },
-      {
-        title: 'All Finalists',
-        detail: 'Official Participation Certificates & Event Swag',
-      },
+      { title: 'Best UI/UX', amount: 2000 },
+      { title: 'Best Innovation', amount: 2000 },
     ],
+    // Line under the grand prize: 'Objective: Take the top spot' before the event, 'Mission Passed' after it.
+    objective: 'Objective: Take the top spot',
   },
 
   sponsors: [

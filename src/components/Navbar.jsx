@@ -8,7 +8,7 @@ import { useActiveSection } from '../hooks/useActiveSection'
 export default function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
-  const { isOpen, enter } = useExploreGate()
+  const { isOpen, goTo } = useExploreGate()
   const { event, navigation } = hackathonConfig
 
   const sectionIds = useMemo(() => navigation.map((n) => n.href.slice(1)), [navigation])
@@ -23,16 +23,7 @@ export default function Navbar() {
   const handleNavClick = (e, href) => {
     e.preventDefault()
     setMobileOpen(false)
-    if (href === '#home') {
-      window.scrollTo({ top: 0, behavior: 'smooth' })
-      try {
-        window.history.replaceState(null, '', '#home')
-      } catch {
-        // ignore
-      }
-      return
-    }
-    enter(href)
+    goTo(href)
   }
 
   return (

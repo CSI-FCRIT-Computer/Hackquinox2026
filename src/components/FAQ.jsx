@@ -39,7 +39,7 @@ export default function FAQ() {
                   className="group w-full py-6 flex items-center justify-between gap-6 text-left cursor-pointer"
                 >
                   <span
-                    className={`font-editorial italic text-xl sm:text-2xl leading-snug transition-colors ${
+                    className={`font-editorial text-xl sm:text-2xl leading-snug transition-colors ${
                       isOpen ? 'text-peach' : 'text-champagne group-hover:text-peach'
                     }`}
                   >

@@ -164,10 +164,15 @@ export default function Hero() {
             initial={false}
             animate={holding ? { opacity: 0, scale: 1.18 } : { opacity: 1, scale: 1 }}
             transition={timing({ duration: 0.28, ease: 'easeOut', delay: 0.8 })}
-            className="origin-left flex items-start gap-2 sm:gap-3 font-display uppercase text-white leading-[0.85] text-[clamp(3rem,16.5vw,5.5rem)] md:text-[clamp(4.5rem,7.4vw,8.75rem)]"
+            className="origin-left"
           >
-            <span>{event.name}</span>
-            <span className="vi-gradient text-[0.6em] leading-none mt-[0.04em]">{event.editionNumeral}</span>
+            {/* GTA-style wordmark (public/brand), its 3.0 in the sunset gradient. Not an <img> on purpose: the intro,
+                gunshot and glass all measure the first img in #home, which must stay the key art. */}
+            <span
+              role="img"
+              aria-label={`${event.name} ${event.editionNumeral}`}
+              className="block aspect-[75.8/13.25] w-[min(100%,26rem)] md:w-[clamp(30rem,50vw,46rem)] short:md:w-[clamp(26rem,42vw,40rem)] bg-[url(/brand/hackquinox-wordmark.svg)] bg-contain bg-no-repeat"
+            />
           </motion.h1>
 
           <motion.p

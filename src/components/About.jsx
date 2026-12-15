@@ -155,7 +155,7 @@ export default function About() {
                 y={4}
                 className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-[max(0.45rem,1.1cqw)] italic font-bold uppercase tracking-[0.02em] text-[max(0.78rem,2.05cqw)] [-webkit-text-stroke:0.3px_currentColor]"
               >
-                <span style={{ fontFamily: '"Old Standard TT", Georgia, serif' }}>Vol. 10, No. 4</span>
+                <span style={{ fontFamily: '"Old Standard TT", Georgia, serif' }}>Vol 1, No.4</span>
                 <Star />
                 <span
                   className="order-last w-full text-center sm:order-none sm:w-auto"
@@ -164,7 +164,7 @@ export default function About() {
                   The Special Report
                 </span>
                 <Star />
-                <span style={{ fontFamily: '"Old Standard TT", Georgia, serif' }}>10 April 2045</span>
+                <span style={{ fontFamily: '"Old Standard TT", Georgia, serif' }}>6 February 2027</span>
               </Enter>
               <DoubleRule u={u} at={0.13} flip />
             </div>

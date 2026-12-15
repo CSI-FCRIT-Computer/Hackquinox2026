@@ -51,7 +51,7 @@ export default function Contact() {
 
             <motion.div {...rise(0.08)}>
               <dt className="label-caps text-coral">Where</dt>
-              <dd className="mt-2.5 font-editorial italic text-xl sm:text-[1.4rem] leading-snug text-champagne max-w-sm">
+              <dd className="mt-2.5 font-editorial text-xl sm:text-[1.4rem] leading-snug text-champagne max-w-sm">
                 {contact.venue}
               </dd>
               <dd className="mt-3">

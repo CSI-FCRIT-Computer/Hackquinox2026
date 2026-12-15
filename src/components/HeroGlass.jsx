@@ -31,6 +31,9 @@ const SHEEN_LITE = 'linear-gradient(125deg, rgba(255,255,255,0.32), rgba(190,220
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v))
 const smooth = (t) => t * t * (3 - 2 * t)
+// The break follows the scroll through a short lag (time constant, ms), so a fast flick across the hero still plays
+// the shatter instead of jumping from whole to broken in a frame or two.
+const BREAK_LAG_MS = 150
 const breakAt = (v, vh) => smooth(clamp01((v - 0.06 * vh) / (0.44 * vh)))
 // Landing: the section's top from the bottom of the screen to 0.2 down (ShardSection uses the same range).
 const landAt = (top, vh) => smooth(clamp01((vh - top) / (0.8 * vh)))
@@ -61,15 +64,24 @@ function Field({ g, scroll, shatter, pushed, hidden }) {
       anchors = els.map((el) => (el.querySelector('[data-shard-anchor]') ?? el).getBoundingClientRect().top + y)
     }
 
-    const frame = () => {
+    let vb = scroll.get() // the scroll position the break has caught up to
+    let lastT = 0
+    let id = 0
+    const frame = (now = performance.now()) => {
       if (!cracks.current || !mark.current || refs.current.some((el) => !el)) return // mid-remount
       const v = scroll.get()
+      const gap = now - lastT
+      const dt = gap > 0 && gap < 100 ? gap : 16 // after idle, count this as one ordinary frame
+      lastT = now
+      vb += (v - vb) * (1 - Math.exp(-dt / BREAK_LAG_MS))
+      if (Math.abs(v - vb) < 0.5) vb = v
+      else schedule() // still catching up
       const f = shatter.get()
       const unroll = aboutUnroll.get()
-      const B = Math.max(breakAt(v, vh), smooth(clamp01(f)))
+      const B = Math.max(breakAt(vb, vh), smooth(clamp01(f)))
       // after the shatter, a slow sink and turn while the reveal pauses, gone again by the end of the glide
       const drift = Math.sin((Math.PI * Math.max(0, f - 1)) / 0.6)
-      const draw = pushed ? 1 : clamp01(v / (0.08 * vh))
+      const draw = pushed ? 1 : clamp01(vb / (0.08 * vh))
       const crackOpacity = draw > 0.01 ? 1 - clamp01(B / 0.15) : 0
       cracks.current.style.opacity = crackOpacity
       cracks.current.style.strokeDashoffset = 1 - draw
@@ -121,12 +133,11 @@ function Field({ g, scroll, shatter, pushed, hidden }) {
       })
     }
 
-    let id = 0
-    const schedule = () => {
+    function schedule() {
       if (!id)
-        id = requestAnimationFrame(() => {
+        id = requestAnimationFrame((t) => {
           id = 0
-          frame()
+          frame(t)
         })
     }
     readTops()
