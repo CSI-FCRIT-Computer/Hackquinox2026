@@ -1,36 +1,29 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { motion, useMotionValueEvent, useReducedMotion, useScroll } from 'framer-motion'
+import { motion, useInView, useMotionValueEvent, useReducedMotion, useScroll } from 'framer-motion'
 import { Play } from 'lucide-react'
 import { hackathonConfig } from '../config/hackathonConfig'
 
 /*
  * The Big Payout: three amounts, two special awards, one objective, one registration button.
- * Reveal stages, in order: heading, 3rd, 2nd, 1st, the objective, then the special awards with the button.
- * Where the heading and the three amounts fit on screen together, that block pins (like the Timeline) for
- * PIN_TRAVEL screens of scrolling, and the visitor's scrolling brings the amounts in one by one (PIN_AT); the page
- * only moves on once all of them are out. Where it does not fit (phones), each amount comes in as it scrolls up past
- * REVEAL_LINE. Either way a stage depends only on scroll position, scrolling back up takes it back out, and stages
- * play in order (STEP_MS apart at the quickest), so a fast scroll still shows 3rd, 2nd, 1st in turn.
+ * Reveal stages, in order: the heading, then everything else together (the amounts, the objective, the special
+ * awards with the button) once the 3rd amount scrolls up past REVEAL_LINE. A stage depends only on scroll position,
+ * scrolling back up takes it back out, and stages play in order (STEP_MS apart at the quickest).
  */
 
 const EASE = [0.22, 1, 0.36, 1]
 const REVEAL_LINE = 0.62 // of the viewport height; low enough that the section has faded in with its glass piece
-const HIDE_LINE = 1 // a revealed element (unpinned) only goes back once it has dropped off the bottom of the screen
-const PIN_TOP = 96 // px: where the pinned block sits, clear of the navbar
-const PIN_TRAVEL = 1.2 // scrolling the block stays pinned for, in screen heights
-const PIN_AT = [-0.1, 0.25, 0.5, 0.68] // pinned progress at which 3rd, 2nd, 1st and the objective come in
+const HIDE_LINE = 1 // a revealed element only goes back once it has dropped off the bottom of the screen
 const STEP_MS = [0, 200, 250, 250, 700, 250] // least wait before stage n+1 plays after stage n (5: the 1st amount settles)
 const STAGES = 6
 const rupees = (n) => '₹' + n.toLocaleString('en-IN')
 
-function useStages({ header, track, block, tiers, awards }, reduce) {
-  const [pin, setPin] = useState(null) // the pinned track's height, or null when the block does not fit on screen
+function useStages({ header, tiers, awards }, reduce) {
   const [target, setTarget] = useState(0)
   const [shown, setShown] = useState(0)
-  const live = useRef({ shown: 0, pin: null })
+  const live = useRef({ shown: 0 })
   useEffect(() => {
-    live.current = { shown, pin }
-  }, [shown, pin])
+    live.current = { shown }
+  }, [shown])
 
   const measure = useCallback(() => {
     const vh = window.innerHeight
@@ -39,36 +32,12 @@ function useStages({ header, track, block, tiers, awards }, reduce) {
     let t = 0
     if (above(header, 0)) {
       t = 1
-      if (live.current.pin && track.current) {
-        const p = (PIN_TOP - track.current.getBoundingClientRect().top) / (PIN_TRAVEL * vh)
-        while (t < 5 && p >= PIN_AT[t - 1]) t++
-      } else {
-        while (t < 4 && above(tiers[t - 1], t)) t++
-        if (t === 4) t = 5 // the objective follows the 1st amount
-      }
+      while (t < 4 && above(tiers[t - 1], t)) t++
+      if (t === 4) t = 5 // the objective follows the 1st amount
       if (t === 5 && above(awards, 5)) t = 6
     }
     setTarget(t)
-  }, [header, track, tiers, awards])
-
-  // pin only where the heading and the amounts fit on screen together
-  useEffect(() => {
-    if (reduce) return
-    let width = 0
-    // re-fit on real size changes only, not the phone address bar showing/hiding mid-scroll
-    const fit = () => {
-      if (window.innerWidth === width) return
-      width = window.innerWidth
-      const h = block.current?.offsetHeight ?? Infinity
-      setPin(h + PIN_TOP + 24 <= window.innerHeight ? Math.round(h + PIN_TRAVEL * window.innerHeight) : null)
-    }
-    const id = requestAnimationFrame(fit)
-    window.addEventListener('resize', fit)
-    return () => {
-      cancelAnimationFrame(id)
-      window.removeEventListener('resize', fit)
-    }
-  }, [block, reduce])
+  }, [header, tiers, awards])
 
   const { scrollY } = useScroll()
   useMotionValueEvent(scrollY, 'change', measure)
@@ -79,7 +48,7 @@ function useStages({ header, track, block, tiers, awards }, reduce) {
       cancelAnimationFrame(id)
       window.removeEventListener('resize', measure)
     }
-  }, [measure, pin])
+  }, [measure])
 
   useEffect(() => {
     if (shown === target) return
@@ -87,7 +56,7 @@ function useStages({ header, track, block, tiers, awards }, reduce) {
     const id = setTimeout(() => setShown((s) => s + (up ? 1 : -1)), up ? STEP_MS[shown] : 90)
     return () => clearTimeout(id)
   }, [shown, target])
-  return { stage: reduce ? STAGES : shown, pin: reduce ? null : pin }
+  return reduce ? STAGES : shown
 }
 
 // One digit on a reel of two turns of 0–9: it spins through the first turn and lands on the digit in the second.
@@ -114,14 +83,17 @@ function Reel({ digit, on, delay, className }) {
 
 function Amount({ value, on, className, digitClass = '' }) {
   const text = rupees(value)
+  const ref = useRef(null)
+  // the digits roll when the amount is actually on screen (on phones the lower amounts are still below it)
+  const seen = useInView(ref, { amount: 0.6 })
   let d = 0
   return (
-    <p className={`font-display leading-none ${className}`}>
+    <p ref={ref} className={`font-display leading-none ${className}`}>
       <span className="sr-only">{text}</span>
       <span aria-hidden="true" className="inline-flex">
         {[...text].map((ch, k) =>
           /\d/.test(ch) ? (
-            <Reel key={k} digit={ch} on={on} delay={0.05 * d++} className={digitClass} />
+            <Reel key={k} digit={ch} on={on && seen} delay={0.05 * d++} className={digitClass} />
           ) : (
             <span key={k} className={digitClass}>
               {ch}
@@ -166,20 +138,16 @@ export default function Prizes() {
   const { prizes, event } = hackathonConfig
   const reduce = useReducedMotion()
   const header = useRef(null)
-  const track = useRef(null)
-  const block = useRef(null)
   const t3 = useRef(null)
   const t2 = useRef(null)
   const t1 = useRef(null)
   const awards = useRef(null)
   const [refs] = useState(() => ({
     header,
-    track,
-    block,
     tiers: [t3, t2, t1],
     awards,
   }))
-  const { stage, pin } = useStages(refs, reduce)
+  const stage = useStages(refs, reduce)
   const tierRefs = refs.tiers
   const [objLead, ...objRest] = prizes.objective.split(':')
 
@@ -189,55 +157,51 @@ export default function Prizes() {
       className="relative z-10 py-24 md:py-32 bg-[linear-gradient(to_bottom,transparent,rgba(11,14,20,0.92)_14%,rgba(11,14,20,0.92)_86%,transparent)]"
     >
       <div className="page-gutter mx-auto max-w-6xl">
-        <div ref={track} style={pin ? { height: pin } : undefined}>
-          <div ref={block} className={pin ? 'sticky' : ''} style={pin ? { top: PIN_TOP } : undefined}>
-            <motion.header ref={header} {...wipe(stage >= 1, 0.8)}>
-              <p className="label-caps text-sand/80">HACKQUINOX 3.0 · Prizes</p>
-              <h2 className="mt-3 font-display uppercase text-5xl sm:text-6xl lg:text-7xl leading-[0.95] tracking-wide text-champagne">
-                The Big Payout
-              </h2>
-            </motion.header>
+        <motion.header ref={header} {...wipe(stage >= 1, 0.8)}>
+          <p className="label-caps text-sand/80">HACKQUINOX 3.0 · Prizes</p>
+          <h2 className="mt-3 font-display uppercase text-5xl sm:text-6xl lg:text-7xl leading-[0.95] tracking-wide text-champagne">
+            The Big Payout
+          </h2>
+        </motion.header>
 
-            <div className="mt-14 md:mt-20 grid grid-cols-1 gap-y-12 md:grid-cols-2 md:gap-x-10 lg:grid-cols-12 lg:gap-x-0 lg:gap-y-14">
-              {prizes.tiers.map((tier, n) => {
-                const s = TIER_STYLE[n]
-                const on = stage >= n + 2
-                const top = n === 2
-                return (
-                  <div key={tier.position} ref={tierRefs[n]} className={s.box}>
-                    <motion.div {...wipe(on, top ? 0.9 : 0.7)} className={top ? '' : 'border-t border-sand/20 pt-4'}>
-                      <p className={`font-sans font-semibold uppercase tracking-[0.2em] text-sand ${s.label}`}>
-                        <span className="text-coral">{tier.position}</span> — {tier.label}
-                      </p>
-                      <Amount value={tier.amount} on={on} className={`mt-3 ${s.amount}`} digitClass={s.digit} />
-                    </motion.div>
-                    {top && (
-                      <motion.p
-                        initial={false}
-                        animate={{
-                          opacity: stage >= 5 ? 1 : 0,
-                          x: stage >= 5 ? 0 : -10,
-                        }}
-                        transition={{ duration: 0.45, ease: EASE }}
-                        className="mt-5 font-sans font-extrabold uppercase tracking-[0.14em] text-sm sm:text-base text-champagne [text-shadow:0_2px_0_rgba(11,14,20,0.7)]"
-                      >
-                        <span className="text-coral">{objLead}:</span>
-                        {objRest.join(':')}
-                      </motion.p>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
-          </div>
+        <div className="mt-14 md:mt-20 grid grid-cols-1 gap-y-12 md:grid-cols-2 md:gap-x-10 lg:grid-cols-12 lg:gap-x-0 lg:gap-y-14">
+          {prizes.tiers.map((tier, n) => {
+            const s = TIER_STYLE[n]
+            const on = stage >= 2 // the amounts, objective, awards and button all come in together
+            const top = n === 2
+            return (
+              <div key={tier.position} ref={tierRefs[n]} className={s.box}>
+                <motion.div {...wipe(on, top ? 0.9 : 0.7)} className={top ? '' : 'border-t border-sand/20 pt-4'}>
+                  <p className={`font-sans font-semibold uppercase tracking-[0.2em] text-sand ${s.label}`}>
+                    <span className="text-coral">{tier.position}</span> — {tier.label}
+                  </p>
+                  <Amount value={tier.amount} on={on} className={`mt-3 ${s.amount}`} digitClass={s.digit} />
+                </motion.div>
+                {top && (
+                  <motion.p
+                    initial={false}
+                    animate={{
+                      opacity: stage >= 2 ? 1 : 0,
+                      x: stage >= 2 ? 0 : -10,
+                    }}
+                    transition={{ duration: 0.45, ease: EASE }}
+                    className="mt-5 font-sans font-extrabold uppercase tracking-[0.14em] text-sm sm:text-base text-champagne [text-shadow:0_2px_0_rgba(11,14,20,0.7)]"
+                  >
+                    <span className="text-coral">{objLead}:</span>
+                    {objRest.join(':')}
+                  </motion.p>
+                )}
+              </div>
+            )
+          })}
         </div>
 
         <motion.div
           ref={awards}
           initial={false}
-          animate={{ opacity: stage >= 6 ? 1 : 0, y: stage >= 6 ? 0 : 12 }}
+          animate={{ opacity: stage >= 2 ? 1 : 0, y: stage >= 2 ? 0 : 12 }}
           transition={{ duration: 0.5, ease: EASE }}
-          className={`mt-16 md:mt-20 ${stage >= 6 ? '' : 'pointer-events-none'}`}
+          className={`mt-16 md:mt-20 ${stage >= 2 ? '' : 'pointer-events-none'}`}
         >
           <div className="flex flex-col gap-3 border-y border-sand/20 py-5 sm:flex-row sm:flex-wrap sm:items-baseline sm:gap-x-10">
             <p className="label-caps text-sand/80">Special awards</p>
