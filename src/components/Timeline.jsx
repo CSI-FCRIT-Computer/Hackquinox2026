@@ -1,18 +1,15 @@
-import { useState } from 'react'
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import '@fontsource/caveat/500.css'
-import '@fontsource/caveat/700.css'
+import { motion, useReducedMotion } from 'framer-motion'
 import '@fontsource/special-elite/400.css'
 import { MAP_IMAGE, ROUTE_PATH, routeRatio } from './map/leonidaRoute'
 import { hackathonConfig } from '../config/hackathonConfig'
+import { useActiveSection } from '../hooks/useActiveSection'
 
 /*
- * Timeline: the road trip across Leonida, as one mission board. The map (left) carries the three numbered stops on
- * the route; picking one lights its marker, draws the route up to it and swaps the photograph (right) and its brief.
- * Desktop: map and photo side by side. Phones: a compact route strip with the stop list, the photo below.
+ * Timeline: the road trip across Leonida. The map stays in view (sticky: beside the stops on wide screens, as a strip
+ * on top on phones) while the three stops scroll past; the stop in the middle of the screen is the active one, so its
+ * marker lights up and the route draws up to it. Clicking a marker scrolls to its stop.
  */
 
-const HAND = '"Caveat", "Segoe Print", cursive'
 const TYPE = '"Special Elite", "Courier New", monospace'
 const GRAIN = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.3 0 0 0 0 0.22 0 0 0 0 0.12 0 0 0 .16 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`
 // aged-print wash over the map: warm in the middle, darker at the edges
@@ -24,6 +21,7 @@ const HOME = MAP_IMAGE.home
 const CORRIDOR = { x: 1180, y: 1140, w: 1040, h: 2130 }
 const MAP_SRC = (ext) => `${MAP_IMAGE.low[ext]} 1400w, ${MAP_IMAGE.high[ext]} 2619w`
 const two = (n) => String(n).padStart(2, '0')
+const STOP_IDS = hackathonConfig.timelineRegions.map((r) => `stop-${r.id}`)
 
 function RouteMap({ crop, regions, active, onPick, unit, sizes, compact = false, className = '' }) {
   const reduce = useReducedMotion()
@@ -106,12 +104,86 @@ function RouteMap({ crop, regions, active, onPick, unit, sizes, compact = false,
   )
 }
 
+function Stop({ region, i, total, on, reduce }) {
+  const fade = reduce ? { duration: 0 } : { duration: 0.6, ease: EASE }
+  return (
+    <motion.article
+      id={STOP_IDS[i]}
+      aria-label={`Stop ${i + 1}: ${region.regionName}`}
+      className="scroll-mt-28 py-[10svh] first:pt-0 lg:py-[14svh]"
+      initial={false}
+      animate={{ opacity: on ? 1 : 0.45 }}
+      transition={fade}
+    >
+      <div className="relative max-w-[34rem] rotate-[-0.7deg] bg-[#F4EFE4] p-[2.2%] shadow-[0_20px_45px_rgba(0,0,0,.6)]">
+        <div className="relative aspect-[2552/1699] overflow-hidden bg-ink">
+          <motion.picture className="absolute inset-0" initial={false} animate={{ scale: on ? 1 : 1.06 }} transition={fade}>
+            <source type="image/avif" srcSet={`/postcards/${region.id}-1280.avif 1280w, /postcards/${region.id}-full.avif 2552w`} sizes="(min-width: 1024px) 544px, 92vw" />
+            <source type="image/webp" srcSet={`/postcards/${region.id}-1280.webp 1280w, /postcards/${region.id}-full.webp 2552w`} sizes="(min-width: 1024px) 544px, 92vw" />
+            <img
+              src={`/postcards/${region.id}-full.jpg`}
+              alt={`${region.regionName}, Leonida`}
+              width="2552"
+              height="1699"
+              loading="lazy"
+              decoding="async"
+              draggable="false"
+              className="block h-full w-full object-cover"
+            />
+          </motion.picture>
+          {/* cinematic grade: dusk at the bottom edge */}
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_top,rgba(26,34,48,.55),transparent_40%)]" />
+          <span className="absolute left-3 top-3 bg-ink/80 px-2 pb-0.5 pt-1 font-display text-lg leading-none tracking-wide text-champagne">
+            {two(i + 1)}/{two(total)}
+          </span>
+        </div>
+      </div>
+
+      <div className="mt-6 lg:mt-7">
+        <p className="text-[11px] tracking-[0.28em] uppercase" style={{ fontFamily: TYPE, color: region.accent }}>
+          {region.roundLabel} · {region.date}
+        </p>
+        <h3 className="mt-2 font-display uppercase text-4xl sm:text-5xl leading-[0.95] tracking-wide text-champagne">
+          {region.regionName}
+          <span className="mt-1 block text-sm sm:text-base tracking-[0.14em] text-sand/70">{region.regionSubtitle}</span>
+        </h3>
+        <p className="mt-3 text-lg font-semibold text-champagne">{region.title}</p>
+        <div className="mt-3 grid gap-5 text-sm leading-relaxed text-sand/90 md:grid-cols-2">
+          <p>{region.description}</p>
+          <div>
+            <ul className="space-y-1.5">
+              {region.activities.map((a) => (
+                <li key={a} className="flex gap-2.5">
+                  <span className="shrink-0" style={{ color: region.accent }}>
+                    ✓
+                  </span>
+                  <span>{a}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-3 text-[11px] tracking-[0.24em] text-sand/60" style={{ fontFamily: TYPE }}>
+              PACK
+            </p>
+            <p className="mt-1">{region.requirements}</p>
+          </div>
+        </div>
+      </div>
+    </motion.article>
+  )
+}
+
 export default function Timeline() {
   const { timelineRegions: regions } = hackathonConfig
   const reduce = useReducedMotion()
-  const [active, setActive] = useState(0)
+  const activeId = useActiveSection(STOP_IDS) // the stop in the middle band of the screen
+  const active = Math.max(0, STOP_IDS.indexOf(activeId))
   const here = regions[active]
-  const fade = reduce ? { duration: 0 } : { duration: 0.6, ease: EASE }
+  const pick = (i) => document.getElementById(STOP_IDS[i])?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' })
+  const counter = (
+    <span aria-live="polite">
+      STOP <span className="text-champagne">{two(active + 1)}</span> / {two(regions.length)}
+    </span>
+  )
 
   return (
     <section id="timeline" className="relative z-10 page-gutter py-20 md:py-28">
@@ -127,155 +199,41 @@ export default function Timeline() {
         </p>
       </header>
 
-      {/* the board */}
-      <div className="relative mx-auto max-w-[80rem] border border-sand/20 bg-[#10141F]/85 p-3 sm:p-5 lg:p-6 shadow-[0_30px_80px_rgba(0,0,0,.55)]">
-        <span aria-hidden="true" className="absolute left-0 top-0 h-3 w-3 border-l border-t border-gold/70" />
-        <span aria-hidden="true" className="absolute right-0 bottom-0 h-3 w-3 border-r border-b border-gold/70" />
-        <div className="flex items-center justify-between text-[10px] sm:text-[11px] tracking-[0.28em] text-sand/75" style={{ fontFamily: TYPE }}>
-          <span>MISSION ROUTE · LEONIDA</span>
-          <span aria-live="polite">
-            STOP <span className="text-champagne">{two(active + 1)}</span> / {two(regions.length)}
-          </span>
+      {/* phones and tablets: the route rides along at the top */}
+      <div className="lg:hidden sticky top-[4.5rem] z-20 -mx-[var(--gutter)] mb-6 flex items-center gap-4 bg-ink/95 px-[var(--gutter)] py-2.5">
+        <RouteMap crop={CORRIDOR} regions={regions} active={active} onPick={pick} unit={9} sizes="130px" compact className="h-[24svh] shrink-0" />
+        <div>
+          <p className="text-[10px] tracking-[0.28em] text-sand/80" style={{ fontFamily: TYPE }}>
+            {counter}
+          </p>
+          <p className="mt-1 font-display uppercase text-3xl leading-none tracking-wide text-champagne">{here.regionName}</p>
+          <p className="mt-1.5 text-xs uppercase tracking-[0.16em]" style={{ color: here.accent }}>
+            {here.roundLabel} · {here.date}
+          </p>
         </div>
+      </div>
 
-        <div className="mt-3 grid gap-5 lg:mt-4 lg:grid-cols-[minmax(0,38fr)_minmax(0,62fr)] lg:gap-7">
-          {/* map + stop list: side by side on phones, stacked on desktop */}
-          <div className="flex gap-4 lg:flex-col lg:gap-5">
-            <RouteMap
-              crop={CORRIDOR}
-              regions={regions}
-              active={active}
-              onPick={setActive}
-              unit={9}
-              sizes="160px"
-              compact
-              className="w-[38%] shrink-0 self-start border border-sand/25 shadow-[0_10px_24px_rgba(0,0,0,.5)] lg:hidden"
-            />
-            <RouteMap
-              crop={HOME}
-              regions={regions}
-              active={active}
-              onPick={setActive}
-              unit={4}
-              sizes="520px"
-              className="hidden border border-sand/25 shadow-[0_14px_34px_rgba(0,0,0,.5)] lg:block"
-            />
-            <ol className="flex min-w-0 flex-1 flex-col justify-center gap-2">
-              {regions.map((r, i) => {
-                const on = i === active
-                return (
-                  <li key={r.id}>
-                    <button
-                      type="button"
-                      onClick={() => setActive(i)}
-                      aria-pressed={on}
-                      className={`flex w-full items-center gap-3 border px-3 py-2.5 text-left transition-colors duration-300 outline-none focus-visible:ring-2 focus-visible:ring-champagne ${
-                        on ? 'border-sand/45 bg-dusk/80' : 'border-sand/10 hover:border-sand/30 hover:bg-dusk/40'
-                      }`}
-                    >
-                      <span className="font-display text-xl leading-none" style={{ color: r.accent }}>
-                        {two(i + 1)}
-                      </span>
-                      <span className="min-w-0">
-                        <span className={`block font-display uppercase text-lg leading-none tracking-wide ${on ? 'text-champagne' : 'text-champagne/70'}`}>
-                          {r.regionName}
-                        </span>
-                        <span className="mt-1 block truncate text-[11px] uppercase tracking-[0.16em] text-sand/70">
-                          {r.roundLabel} · {r.date}
-                        </span>
-                      </span>
-                    </button>
-                  </li>
-                )
-              })}
-            </ol>
+      <div className="mx-auto max-w-[80rem] lg:grid lg:grid-cols-[auto_minmax(0,1fr)] lg:gap-14 xl:gap-20 items-start">
+        {/* desktop: the map stays put while the stops scroll past */}
+        <div className="hidden lg:block sticky top-24">
+          <div className="mb-3 flex items-center justify-between text-[11px] tracking-[0.28em] text-sand/75" style={{ fontFamily: TYPE }}>
+            <span>MISSION ROUTE · LEONIDA</span>
+            {counter}
           </div>
-
-          {/* the photograph and its brief */}
-          <div className="min-w-0">
-            <div className="relative rotate-[-0.7deg] bg-[#F4EFE4] p-[2.2%] pb-[8%] shadow-[0_20px_45px_rgba(0,0,0,.6)]">
-              <span aria-hidden="true" className="absolute -top-3 left-1/2 h-6 w-24 -translate-x-1/2 rotate-2 bg-[#EFE4D0]/75 shadow-sm" />
-              <div className="relative aspect-[2552/1699] overflow-hidden bg-ink">
-                {regions.map((r, i) => (
-                  <motion.picture
-                    key={r.id}
-                    className="absolute inset-0"
-                    initial={false}
-                    animate={{ opacity: i === active ? 1 : 0, scale: i === active ? 1 : 1.06 }}
-                    transition={fade}
-                  >
-                    <source type="image/avif" srcSet={`/postcards/${r.id}-1280.avif 1280w, /postcards/${r.id}-full.avif 2552w`} sizes="(min-width: 1024px) 760px, 92vw" />
-                    <source type="image/webp" srcSet={`/postcards/${r.id}-1280.webp 1280w, /postcards/${r.id}-full.webp 2552w`} sizes="(min-width: 1024px) 760px, 92vw" />
-                    <img
-                      src={`/postcards/${r.id}-full.jpg`}
-                      alt={i === active ? `${r.regionName}, Leonida` : ''}
-                      width="2552"
-                      height="1699"
-                      loading="lazy"
-                      decoding="async"
-                      draggable="false"
-                      className="block h-full w-full object-cover"
-                    />
-                  </motion.picture>
-                ))}
-                {/* cinematic grade: dusk at the bottom edge */}
-                <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_top,rgba(26,34,48,.55),transparent_40%)]" />
-                <span className="absolute left-3 top-3 bg-ink/80 px-2 pb-0.5 pt-1 font-display text-lg leading-none tracking-wide text-champagne">
-                  {two(active + 1)}/{two(regions.length)}
-                </span>
-              </div>
-              <AnimatePresence mode="wait" initial={false}>
-                <motion.p
-                  key={here.id}
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: reduce ? 0 : 0.25 }}
-                  className="absolute bottom-[1.6%] left-[4%] text-[clamp(1.1rem,2.4vw,1.9rem)] leading-none text-[#2A2118]"
-                  style={{ fontFamily: HAND }}
-                >
-                  Greetings from {here.regionName}
-                </motion.p>
-              </AnimatePresence>
-            </div>
-
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.div
-                key={here.id}
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: reduce ? 0 : 0.3, ease: EASE }}
-                className="mt-6 lg:mt-7"
-              >
-                <p className="text-[11px] tracking-[0.28em] uppercase" style={{ fontFamily: TYPE, color: here.accent }}>
-                  {here.roundLabel} · {here.date}
-                </p>
-                <h3 className="mt-2 font-display uppercase text-4xl sm:text-5xl leading-[0.95] tracking-wide text-champagne">
-                  {here.regionName}
-                  <span className="mt-1 block text-sm sm:text-base tracking-[0.14em] text-sand/70">{here.regionSubtitle}</span>
-                </h3>
-                <p className="mt-3 text-lg font-semibold text-champagne">{here.title}</p>
-                <div className="mt-3 grid gap-5 text-sm leading-relaxed text-sand/90 md:grid-cols-2">
-                  <p>{here.description}</p>
-                  <div>
-                    <ul className="space-y-1.5">
-                      {here.activities.map((a) => (
-                        <li key={a} className="flex gap-2.5">
-                          <span className="shrink-0" style={{ color: here.accent }}>✓</span>
-                          <span>{a}</span>
-                        </li>
-                      ))}
-                    </ul>
-                    <p className="mt-3 text-[11px] tracking-[0.24em] text-sand/60" style={{ fontFamily: TYPE }}>
-                      PACK
-                    </p>
-                    <p className="mt-1">{here.requirements}</p>
-                  </div>
-                </div>
-              </motion.div>
-            </AnimatePresence>
-          </div>
+          <RouteMap
+            crop={HOME}
+            regions={regions}
+            active={active}
+            onPick={pick}
+            unit={4}
+            sizes="560px"
+            className="h-[calc(100svh-9.5rem)] max-h-[46rem] shadow-[0_14px_34px_rgba(0,0,0,.45)]"
+          />
+        </div>
+        <div className="min-w-0">
+          {regions.map((r, i) => (
+            <Stop key={r.id} region={r} i={i} total={regions.length} on={i === active} reduce={reduce} />
+          ))}
         </div>
       </div>
     </section>
