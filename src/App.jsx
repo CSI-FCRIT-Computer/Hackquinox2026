@@ -1,9 +1,11 @@
 import { useEffect } from 'react'
 import { ExploreGateProvider, useExploreGate } from './hooks/useExploreGate'
 import { CinematicIntroProvider } from './hooks/useCinematicIntro'
+import { SoundProvider } from './hooks/useSound'
+import SoundToggle from './components/SoundToggle'
 import CinematicIntro from './components/intro/CinematicIntro'
 import PersistentCityBackdrop from './components/PersistentCityBackdrop'
-import GateTransition from './components/GateTransition'
+import GunshotTransition from './components/GunshotTransition'
 import Navbar from './components/Navbar'
 import Hero from './components/Hero'
 import About from './components/About'
@@ -14,6 +16,8 @@ import Sponsors from './components/Sponsors'
 import FAQ from './components/FAQ'
 import Contact from './components/Contact'
 import Footer from './components/Footer'
+import ShardSection from './components/ShardSection'
+import HeroGlass from './components/HeroGlass'
 
 function SkipLink() {
   const { enter } = useExploreGate()
@@ -40,30 +44,35 @@ export default function App() {
 
   return (
     <CinematicIntroProvider>
+    <SoundProvider>
     <ExploreGateProvider>
-      <div className="relative min-h-screen bg-ink text-champagne">
+      {/* overflow-x-clip: floating shards must not widen the page (clip, unlike hidden, keeps sticky working) */}
+      <div className="relative min-h-screen bg-ink text-champagne overflow-x-clip">
         <CinematicIntro />
         <SkipLink />
         {/* Persistent twilight city atmosphere spanning the middle sections */}
         <PersistentCityBackdrop />
+        {/* The hero window glass: breaks as the visitor scrolls, whole again at the top */}
+        <HeroGlass />
 
         <Navbar />
-        <GateTransition />
+        <GunshotTransition />
+        <SoundToggle />
 
         <main>
           <Hero />
-          <About />
-          <Domains />
-          <Timeline />
-          <Prizes />
-          <Sponsors />
-          <FAQ />
-          <Contact />
+          {/* The pieces of the shattered hero window: each lands as its section when scrolled to */}
+          {[About, Domains, Timeline, Prizes, Sponsors, FAQ, Contact].map((Section, i) => (
+            <ShardSection key={i} index={i} fade={Section !== About}>
+              <Section />
+            </ShardSection>
+          ))}
         </main>
 
         <Footer />
       </div>
     </ExploreGateProvider>
+    </SoundProvider>
     </CinematicIntroProvider>
   )
 }

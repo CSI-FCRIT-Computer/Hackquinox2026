@@ -5,8 +5,13 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 // state: 'locked' | 'entering' | 'open'
 // phase (transition overlay): null | 'cover' | 'reveal'
 
-const COVER_MS = 520
-const REVEAL_MS = 620
+const COVER_MS = 1000 // GunshotTransition: the shot and the cracked glass (its T_END)
+// Reveal: the window shatters, a beat to take it in, then a deliberate glide down to About (HeroGlass and
+// GunshotTransition read SHATTER_MS).
+export const SHATTER_MS = 700
+const PAUSE_MS = 900
+const GLIDE_MS = 1700
+export const REVEAL_MS = SHATTER_MS + PAUSE_MS + GLIDE_MS
 const FAILSAFE_MS = COVER_MS + REVEAL_MS + 1500 // the lock is always released, even if a timer/frame is lost
 const SCROLL_KEYS = new Set([' ', 'Spacebar', 'PageDown', 'PageUp', 'ArrowDown', 'ArrowUp', 'End', 'Home'])
 
@@ -36,6 +41,28 @@ function isInteractive(el) {
   return Boolean(el?.closest?.('a, button, input, textarea, select, [contenteditable="true"], [role="button"]'))
 }
 
+const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
+
+// Where the browser would scroll a section to (it sits under the fixed navbar via scroll-padding-top).
+function scrollTargetOf(hash) {
+  const target = document.querySelector(hash)
+  if (!target) return null
+  const pad = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0
+  return Math.max(0, target.getBoundingClientRect().top + window.scrollY - pad)
+}
+
+function markArrived(hash) {
+  const target = document.querySelector(hash)
+  if (!target) return
+  if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1')
+  target.focus({ preventScroll: true })
+  try {
+    window.history.replaceState(null, '', hash)
+  } catch {
+    // ignore
+  }
+}
+
 function jumpTo(hash) {
   const target = document.querySelector(hash)
   if (!target) return
@@ -54,7 +81,7 @@ export function ExploreGateProvider({ children }) {
   const [phase, setPhase] = useState(null)
   const timers = useRef([])
   const pinnedY = useRef(0) // the only scroll position allowed while input is locked
-  const pendingHash = useRef(null) // section to land on once the page is unlocked
+  const glide = useRef(0) // rAF id of the scroll down to About
 
   // Overflow lock: only while the gate is closed (the page must be scrollable for the jump to About).
   useEffect(() => {
@@ -109,19 +136,51 @@ export function ExploreGateProvider({ children }) {
     return () => clearTimeout(t)
   }, [state, phase])
 
-  useEffect(() => () => timers.current.forEach(clearTimeout), [])
+  useEffect(
+    () => () => {
+      timers.current.forEach(clearTimeout)
+      cancelAnimationFrame(glide.current)
+    },
+    []
+  )
+
+  // The reveal's glide: the page scrolls itself down to the section, moving the scroll guard's pin with it so
+  // the visitor's own input stays locked until it arrives.
+  const glideTo = useCallback((hash) => {
+    const to = scrollTargetOf(hash)
+    if (to === null) return setPhase(null)
+    const from = window.scrollY
+    const t0 = performance.now()
+    const step = (now) => {
+      const t = Math.min(1, (now - t0) / GLIDE_MS)
+      pinnedY.current = from + (to - from) * easeInOut(t)
+      window.scrollTo({ top: pinnedY.current, behavior: 'instant' })
+      if (t < 1) glide.current = requestAnimationFrame(step)
+      else {
+        markArrived(hash)
+        setPhase(null)
+      }
+    }
+    glide.current = requestAnimationFrame(step)
+  }, [])
 
   const enter = useCallback(
     (hash = '#about') => {
+      if (state === 'entering' || phase !== null) return // a shot is already playing
       if (state === 'open') {
-        jumpTo(hash)
-        return
+        // Back at the hero with the window whole again: Explore fires the gunshot again. Anywhere else (or with
+        // reduced motion) it simply goes to the section.
+        const atHero = window.scrollY < window.innerHeight * 0.05
+        if (!atHero || prefersReducedMotion()) {
+          jumpTo(hash)
+          return
+        }
+        pinnedY.current = window.scrollY // the input lock holds the page here during the shot
       }
-      if (state === 'entering') return
 
-      pendingHash.current = hash
       if (prefersReducedMotion()) {
         setState('open')
+        jumpTo(hash)
         return
       }
 
@@ -129,27 +188,19 @@ export function ExploreGateProvider({ children }) {
       setPhase('cover')
       timers.current.push(
         setTimeout(() => {
+          // the page opens at the top, where the cracked window now shatters (HeroGlass)
+          pinnedY.current = window.scrollY
           setState('open')
-          setPhase('reveal') // the curtain starts fully closed, so the jump below happens unseen
+          setPhase('reveal')
         }, COVER_MS),
-        setTimeout(() => setPhase(null), COVER_MS + REVEAL_MS + 60)
+        setTimeout(() => glideTo(hash), COVER_MS + SHATTER_MS + PAUSE_MS)
       )
     },
-    [state]
+    [state, phase, glideTo]
   )
 
-  // Once the overflow lock has been removed (its cleanup runs before this effect), jump behind the
-  // curtain and pin the scroll guard to the new position. Input stays locked until the reveal ends.
-  useEffect(() => {
-    if (state !== 'open' || !pendingHash.current) return
-    const hash = pendingHash.current
-    pendingHash.current = null
-    jumpTo(hash)
-    pinnedY.current = window.scrollY
-  }, [state])
-
   const value = useMemo(
-    () => ({ state, phase, isOpen: state === 'open', enter, coverMs: COVER_MS, revealMs: REVEAL_MS }),
+    () => ({ state, phase, isOpen: state === 'open', enter, coverMs: COVER_MS }),
     [state, phase, enter]
   )
 

@@ -1,13 +1,13 @@
-"""Split the supplied GTA VI artwork into two depth planes for the intro camera.
+"""Cut the lettering plane for the intro camera out of the supplied GTA VI logo artwork.
 
-type plane : a black wall with the letter windows cut out of it: the letter structure (black gaps, outline
-             rim, a thin band of each window's edge) plus everything outside the logo. RGBA.
-art plane  : the illustration seen through the windows, with the lettering inpainted away; opaque under the
-             whole logo, fading softly outside it (the wall hides that fade until the camera is through).
+type plane : a black wall with the letter windows cut out of it: the letter structure (black gaps, a thin
+             band of each window's edge) plus everything outside the logo, with a violet-to-pink outline on
+             the outer rim. RGBA. It is redrawn flat from the masks rather than from the source pixels, which
+             are too low-res to enlarge. Through the windows the intro shows the hero key art.
 
 Usage (from the repo root):
     python scripts/vice-intro-layers.py art-source/gta-vi-logo-artwork.jpg public
-Writes public/intro/vice-type.webp and public/scenes/vice-characters.webp, and prints the crop size
+Writes public/intro/vice-type.webp and prints the crop size
 (VICE_ART.width/height in src/components/intro/viceArt.js must match it).
 Requires opencv-python-headless, numpy and Pillow.
 """
@@ -89,62 +89,104 @@ crop = lambda a: a[y0:y1, x0:x1]
 imc, silc, typec, fillc, structc = map(crop, (im, sil, type_mask, fill, structure))
 ch, cw = imc.shape[:2]
 
-# ---- art plane: inpaint everything that is not clean illustration
-hole = ((typec > 0) | (silc == 0)).astype(np.uint8) * 255
-hole = cv2.dilate(hole, ell(1))
-art = cv2.inpaint(imc, hole, 9, cv2.INPAINT_TELEA)
-# Soften the inpainted regions a touch more so they read as paint, not smears
-soft = cv2.GaussianBlur(art, (0, 0), 2.2)
-hm = cv2.GaussianBlur((hole > 0).astype(np.float32), (0, 0), 1.5)[..., None]
-art = (art * (1 - hm) + soft * hm).astype(np.uint8)
-# Outside the logo there is no real picture, only extrapolated colour: render it as atmosphere (heavy blur),
-# blending in over the first few units beyond the outline.
-d_sil = cv2.distanceTransform((silc == 0).astype(np.uint8), cv2.DIST_L2, 5)
-haze = cv2.GaussianBlur(art, (0, 0), 14)
-hz = np.clip((d_sil - 2) / 14.0, 0, 1)[..., None]
-art = (art * (1 - hz) + haze * hz).astype(np.uint8)
-
-# alpha: opaque under the logo, then a long soft fade around a rounded hull of it, so in the hero the
-# illustration dissolves into the ink instead of showing the letter-shaped outline
-hull = cv2.GaussianBlur(silc.astype(np.float32), (0, 0), 34) > 0.3
-core = (hull | (silc > 0)).astype(np.uint8)
-d_out = cv2.distanceTransform(1 - core, cv2.DIST_L2, 5)
-FADE = 44.0
-t = np.clip(d_out / FADE, 0, 1)
-a_core = (1 - t * t * (3 - 2 * t)).astype(np.float32)
-# never reach the crop edge
-yy, xx = np.mgrid[0:ch, 0:cw]
-edge = np.minimum.reduce([xx, yy, cw - 1 - xx, ch - 1 - yy]).astype(np.float32)
-a_core *= np.clip(edge / 10.0, 0, 1)
-
-def up(img, s, interp=cv2.INTER_LANCZOS4):
-    return cv2.resize(img, (cw * s, ch * s), interpolation=interp)
-
-def unsharp(img, r, amt):
-    b = cv2.GaussianBlur(img, (0, 0), r)
-    return cv2.addWeighted(img, 1 + amt, b, -amt, 0)
-
-ART_S = 3
-art_up = unsharp(up(art, ART_S), 1.6, 0.35)
-alpha = np.clip(up(a_core, ART_S, cv2.INTER_LINEAR), 0, 1)
-art_rgba = np.dstack([art_up, (alpha * 255).astype(np.uint8)])
-
-# ---- type plane: crisp, upscaled mask (smooth-upscale then re-threshold = vector-like edges)
+# ---- type plane: the letter windows and the outer outline traced as straight-edged polygons (the letters are
+# blocky), drawn anti-aliased at TYPE_S x. Stray illustration specks inside windows are dropped; the letters'
+# real counters (solid, near-rectangular) are kept.
 TYPE_S = 4
-wall = ((typec > 0) | (silc == 0)).astype(np.float32)  # everything but the letter windows
-m = up(wall, TYPE_S, cv2.INTER_CUBIC)
-m = cv2.GaussianBlur(m, (0, 0), 1.2)
-m = np.clip((m - 0.5) * 2.2 + 0.5, 0, 1)
-# colour: original pixels for the band/rim, pure black for the gaps
-col = unsharp(up(imc, TYPE_S), 2, 0.4)
-s = up(structc.astype(np.float32), TYPE_S, cv2.INTER_CUBIC)
-s = np.clip((cv2.GaussianBlur(s, (0, 0), 1.2) - 0.5) * 2.2 + 0.5, 0, 1)[..., None]
-rimc = up(((cv2.distanceTransform(silc, cv2.DIST_L2, 3) <= 5) & (silc > 0)).astype(np.float32), TYPE_S, cv2.INTER_LINEAR)[..., None]
-# inside the black gaps (not rim, not band) force true black so JPEG noise does not shimmer when enlarged
-outside = up((silc == 0).astype(np.float32), TYPE_S, cv2.INTER_LINEAR)[..., None]
-blackness = np.clip(np.maximum(s, outside) - rimc, 0, 1)
-col = (col * (1 - blackness)).astype(np.uint8)
-type_rgba = np.dstack([col, (m * 255).astype(np.uint8)])
+SHIFT = 4  # sub-pixel precision for fillPoly
+win = ((silc > 0) & (typec == 0)).astype(np.uint8)
+ART_SPECK = int(os.environ.get('ART_SPECK', 20))
+ART_RATIO = float(os.environ.get('ART_RATIO', 0.5))
+CLOSE_K = int(os.environ.get('CLOSE_K', 9))
+RECT = lambda k: cv2.getStructuringElement(cv2.MORPH_RECT, (k, k))
+
+def artefact(st, speck=ART_SPECK, ratio=ART_RATIO):
+    # a speck, or an irregular (diagonal, ragged) patch: illustration lines that crossed the lettering.
+    # The letters' real cuts and counters are square-cut, so they fill their bounding box.
+    x, y, w, h, a = st
+    return a < speck or (a < 900 and a / float(w * h) < ratio)
+
+def patch(mask, changed, value):
+    n, lab, st, _ = cv2.connectedComponentsWithStats(changed.astype(np.uint8), 8)
+    for k in range(1, n):
+        if artefact(st[k]):
+            mask[lab == k] = value
+
+def repair(win):
+    """Each letter window on its own: fill bites, then trim spurs, keeping square-cut letter details."""
+    out = np.zeros_like(win)
+    n, lab = cv2.connectedComponents(win, 8)
+    for k in range(1, n):
+        m = (lab == k).astype(np.uint8)
+        if m.sum() < 60:
+            continue
+        patch(m, cv2.morphologyEx(m, cv2.MORPH_CLOSE, RECT(CLOSE_K)) & (1 - m), 1)
+        patch(m, m & (1 - cv2.morphologyEx(m, cv2.MORPH_OPEN, RECT(5))), 0)
+        out |= m
+    return out
+
+win = repair(win)
+contours, hier = cv2.findContours(win, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE)
+
+def snap(p, tol=np.tan(np.radians(14))):
+    """Square up near-horizontal and near-vertical edges (the V's diagonals are left alone)."""
+    p = p.reshape(-1, 2).astype(np.float32)
+    for _ in range(3):
+        for i in range(len(p)):
+            a, b = p[i], p[(i + 1) % len(p)]
+            dx, dy = b - a
+            if abs(dy) <= abs(dx) * tol:
+                a[1] = b[1] = (a[1] + b[1]) / 2
+            elif abs(dx) <= abs(dy) * tol:
+                a[0] = b[0] = (a[0] + b[0]) / 2
+    return p
+
+def poly(c, eps=1.6, square=True):
+    p = cv2.approxPolyDP(c, eps, True)
+    p = snap(p) if square else p.reshape(-1, 2).astype(np.float32)
+    return np.round((p + 0.5) * TYPE_S * (1 << SHIFT)).astype(np.int32)
+
+outer, holes = [], []
+for idx, c in enumerate(contours):
+    if hier[0][idx][3] < 0:
+        if cv2.contourArea(c) >= 30:
+            outer.append(poly(c))
+        continue
+    # holes inside a window: keep the letters' counters (square-cut), drop leftover illustration marks
+    x, y, w, h = cv2.boundingRect(c)
+    if not artefact((x, y, w, h, cv2.contourArea(c)), speck=40, ratio=0.6):
+        holes.append(poly(c))
+
+HS, WS = ch * TYPE_S, cw * TYPE_S
+windows = np.zeros((HS, WS), np.uint8)
+cv2.fillPoly(windows, outer, 255, cv2.LINE_AA, SHIFT)
+cv2.fillPoly(windows, holes, 0, cv2.LINE_AA, SHIFT)
+
+# Letters the illustration crossed too heavily to trace (Jason's face on the d, his jacket on the V, which also
+# merged with the o behind it): redrawn by hand, in crop px measured against the source. Specific to this crop.
+def hand(pts):
+    return np.round(np.array(pts, np.float32) * TYPE_S * (1 << SHIFT)).astype(np.int32)
+
+D_AREA = [(378, 70), (452, 70), (452, 196), (378, 196)]
+D_SHAPE = [(420, 78), (443, 78), (443, 187), (385, 187), (385, 105), (420, 105)]
+D_COUNTER = [(408, 122), (418, 122), (418, 164), (408, 164)]
+V_AREA = [(332, 316), (514, 316), (421, 520)]  # the V letter, arms included: it sits over the o
+V_SHAPE = [(354, 322), (497, 322), (421, 494)]
+cv2.fillPoly(windows, [hand(D_AREA), hand(V_AREA)], 0, cv2.LINE_AA, SHIFT)
+cv2.fillPoly(windows, [hand(D_SHAPE), hand(V_SHAPE)], 255, cv2.LINE_AA, SHIFT)
+cv2.fillPoly(windows, [hand(D_COUNTER)], 0, cv2.LINE_AA, SHIFT)
+alpha = 255 - windows
+
+# outline: a thin line along the logo's outer edge, violet at the top to pink at the bottom
+sil_c, _ = cv2.findContours(silc.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+edge = max(sil_c, key=cv2.contourArea)
+rim = np.zeros((HS, WS), np.uint8)
+cv2.polylines(rim, [poly(edge, 0.8, square=False)], True, 255, int(2.2 * TYPE_S), cv2.LINE_AA, SHIFT)
+rim = (rim.astype(np.float32) / 255)[..., None]
+k = np.linspace(0, 1, HS, dtype=np.float32)[:, None, None]
+grad = np.array([214, 107, 155], np.float32) * (1 - k) + np.array([168, 95, 255], np.float32) * k  # BGR
+col = (grad * rim).astype(np.uint8)
+type_rgba = np.dstack([col, alpha])
 
 # ---- write assets
 def save_webp(bgra, path, **kw):
@@ -153,8 +195,7 @@ def save_webp(bgra, path, **kw):
     print(path, os.path.getsize(path) // 1024, 'KiB')
 
 save_webp(type_rgba, out + '/intro/vice-type.webp', quality=88, alpha_quality=100)
-save_webp(art_rgba, out + '/scenes/vice-characters.webp', quality=86, alpha_quality=90)
-print(json.dumps({'width': int(cw), 'height': int(ch), 'artScale': ART_S, 'typeScale': TYPE_S,
+print(json.dumps({'width': int(cw), 'height': int(ch), 'typeScale': TYPE_S,
                   'crop': [int(x0), int(y0), int(x1), int(y1)]}))
 
 if DEBUG:

@@ -42,16 +42,16 @@ export default function Navbar() {
       }`}
     >
       <nav aria-label="Primary Navigation" className="page-gutter h-18 flex items-center justify-between gap-6">
-        {/* Brand */}
+        {/* Brand: only once the visitor has entered (on the hero the big title already says it) */}
         <a
           href="#home"
           onClick={(e) => handleNavClick(e, '#home')}
-          className="flex items-baseline gap-2 focus:outline-none focus-visible:ring-1 focus-visible:ring-coral"
+          className={`flex items-baseline gap-2 focus:outline-none focus-visible:ring-1 focus-visible:ring-coral ${isOpen ? '' : 'invisible'}`}
         >
           <span className="font-display uppercase text-xl sm:text-2xl tracking-wide text-champagne leading-none">
             {event.name}
           </span>
-          <span className="font-editorial italic text-gold text-lg leading-none">{event.editionNumeral}</span>
+          <span className="vi-gradient font-display text-2xl leading-none">{event.editionNumeral}</span>
         </a>
 
         {/* Desktop links — only once the visitor has entered */}

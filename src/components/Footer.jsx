@@ -16,7 +16,7 @@ export default function Footer() {
               <span className="font-display uppercase text-4xl sm:text-5xl tracking-wide text-champagne leading-none">
                 {event.name}
               </span>
-              <span className="font-editorial italic text-gold text-2xl leading-none">{event.editionNumeral}</span>
+              <span className="vi-gradient font-display text-3xl leading-none">{event.editionNumeral}</span>
             </a>
             <p className="mt-2 label-caps text-coral">{event.themeLabel}</p>
             <p className="mt-4 text-sm text-sand/75 max-w-sm leading-relaxed">{footer.tagline}</p>

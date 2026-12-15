@@ -113,20 +113,74 @@ html.is-intro body {
   100% { transform: translateX(200%); }
 }
 
-/* Slow ambient camera drift on the hero photograph */
-@keyframes ambientPush {
-  from { transform: scale(1); }
-  to { transform: scale(1.05); }
+/* Hero key art: slow sideways pan, like a GTA loading screen (scaled just enough to hide the edges) */
+@keyframes loadingPan {
+  from { transform: scale(1.05) translate3d(-1.2%, 0.4%, 0); }
+  to { transform: scale(1.05) translate3d(1.2%, -0.4%, 0); }
 }
-.animate-ambient-push {
-  animation: ambientPush 22s ease-in-out infinite alternate;
+.animate-loading-pan {
+  animation: loadingPan 28s ease-in-out infinite alternate;
+}
+
+/* Sound toggle equaliser bars */
+@keyframes eq {
+  0%, 100% { transform: scaleY(0.3); }
+  50% { transform: scaleY(1); }
+}
+.animate-eq {
+  animation: eq 0.9s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
   }
-  .animate-ambient-push {
+  .animate-loading-pan,
+  .animate-eq {
     animation: none;
   }
+}
+
+/* Living backdrop: reflections on the bay and a passing helicopter (PersistentCityBackdrop) */
+.bay-ripple {
+  background:
+    radial-gradient(ellipse 13px 1.1px at 30% 30%, rgba(255, 214, 170, 0.55), transparent),
+    radial-gradient(ellipse 9px 1px at 75% 75%, rgba(150, 225, 240, 0.45), transparent);
+  background-size: 48px 9px;
+  animation: bay-drift 7s linear infinite, bay-flicker 2.3s ease-in-out infinite alternate;
+  will-change: transform, opacity;
+}
+.bay-ripple--b {
+  background-position: 21px 4px;
+  animation-duration: 11s, 3.1s;
+  animation-direction: reverse, alternate;
+}
+@keyframes bay-drift { to { transform: translateX(48px); } }
+@keyframes bay-flicker { from { opacity: 0.35; } to { opacity: 1; } }
+
+.heli {
+  animation: heli-cross 46s linear infinite;
+  animation-delay: 6s;
+  transform: translateX(-10vw);
+  will-change: transform;
+}
+.heli-rotor { animation: heli-rotor 0.12s linear infinite alternate; transform-origin: 18px 1.6px; }
+.heli-beacon { animation: heli-beacon 1.1s steps(1) infinite; }
+@keyframes heli-cross {
+  0% { transform: translate(-10vw, 0); }
+  40% { transform: translate(110vw, -4vh); }
+  100% { transform: translate(110vw, -4vh); }
+}
+@keyframes heli-rotor { to { transform: scaleX(0.35); } }
+@keyframes heli-beacon { 50% { opacity: 0.15; } }
+
+/* GTA VI-style sunset fill for the "3.0" edition mark. text-shadow would paint over a clipped background, so the
+   hard shadow is a drop-shadow filter instead. */
+.vi-gradient {
+  background: linear-gradient(170deg, #ffd27a 0%, #f7a35c 28%, #f06a8a 58%, #b14ac9 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  text-shadow: none;
+  filter: drop-shadow(0 2px 0 rgba(11, 14, 20, 0.7));
 }

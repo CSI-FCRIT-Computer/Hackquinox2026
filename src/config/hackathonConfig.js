@@ -8,8 +8,6 @@ export const hackathonConfig = {
     edition: '2027 Edition',
     themeLabel: 'The Road to Vice City',
     tagline: 'Build the Next Frontier of Intelligent & Resilient Technology',
-    subTagline:
-      'A 24-hour collegiate innovation sprint bringing together developers, designers, and problem-solvers to engineer real-world solutions.',
     dates: '6th and 7th February 2027',
     venue: 'Fr. Conceicao Rodrigues Institute of Technology, Vashi, Navi Mumbai.',
     mode: 'Offline (24-Hour On-Campus Hackathon)',

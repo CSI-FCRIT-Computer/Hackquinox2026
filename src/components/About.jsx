@@ -1,210 +1,263 @@
-import { motion, useReducedMotion } from 'framer-motion'
-import { ArrowRight } from 'lucide-react'
-import { hackathonConfig } from '../config/hackathonConfig'
+import { useEffect, useRef, useState } from 'react'
+import { animate, motion, useMotionValue, useMotionValueEvent, useReducedMotion, useScroll, useTransform } from 'framer-motion'
+import '@fontsource/unifrakturmaguntia/400.css'
+import '@fontsource/league-gothic/400.css'
+import '@fontsource/old-standard-tt/400-italic.css'
+import '@fontsource/old-standard-tt/700.css'
+import { aboutUnroll } from './glass'
 
-const EASE = [0.22, 1, 0.36, 1]
+/*
+ * About: the front page of THE LEONIDA NEWS, built in type (not an image), sized from the paper's own width
+ * (container query units) so it keeps its proportions from phone to desktop.
+ *
+ * Entrance: when About's glass piece has arrived at the top centre of the paper (HeroGlass, driven by the
+ * same landing progress as here), the paper unrolls downwards from beneath it: a clip reveals it top to bottom
+ * while a rolled edge with a shadow travels down, and each part of the page settles in as the edge passes it.
+ * The unroll is played on its own clock once triggered (so it never stops half-open). It follows the scroll's
+ * direction: scrolling up above the top of the paper rolls it back up (into the glass piece, which reappears),
+ * scrolling down again unrolls it.
+ */
 
-// "Cover Story": the About section as a special edition of THE LEONIDA TIMES —
-// a cinematic magazine cover (left) facing its "Inside This Issue" contents page (right).
+const INK = '#121D2A'
+const PAPER = '#F0E8D7'
+const GOLD = '#C5A16C'
+const CORAL = '#C77D6B'
+const SAND = '#C5BBA8'
+
+const clamp01 = (v) => Math.min(1, Math.max(0, v))
+const smooth = (t) => t * t * (3 - 2 * t)
+const OPEN_AT = 0.6 // landing progress, scrolling down, at which the paper unrolls (the glass piece is at the top)
+const CLOSE_AT = 0.9 // scrolling up, once the paper's top has come back down a little past where About rests
+
+// Faint paper grain (static SVG noise) and a soft aged falloff toward the edges.
+const GRAIN = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.45 0 0 0 0 0.38 0 0 0 0 0.28 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`
+const AGED = 'radial-gradient(ellipse 120% 90% at 50% 40%, transparent 60%, rgba(150,120,80,0.16))'
+
+// A part of the page that settles in as the unrolling edge passes `at` (fraction of the paper's height).
+function Enter({ u, at, y = 10, className, children, as = 'div' }) {
+  const k = useTransform(u, (v) => smooth(clamp01((v - at) / 0.14)))
+  const dy = useTransform(k, [0, 1], [y, 0])
+  const Tag = motion[as]
+  return (
+    <Tag className={className} style={{ opacity: k, y: dy }}>
+      {children}
+    </Tag>
+  )
+}
+
+// A rule that draws outward from the centre as the edge passes it.
+function Rule({ u, at, className }) {
+  const k = useTransform(u, (v) => smooth(clamp01((v - at) / 0.16)))
+  return <motion.div aria-hidden="true" className={className} style={{ scaleX: k, backgroundColor: INK }} />
+}
+
+// The double rules around the publication line: thick over thin above, thin over thick below.
+function DoubleRule({ u, at, flip }) {
+  const thick = 'h-[3px] sm:h-1'
+  const thin = 'h-px sm:h-[1.5px]'
+  return (
+    <div className="flex flex-col gap-[3px] sm:gap-1">
+      <Rule u={u} at={at} className={flip ? thin : thick} />
+      <Rule u={u} at={at + 0.02} className={flip ? thick : thin} />
+    </div>
+  )
+}
+
+function Star() {
+  return (
+    <span
+      aria-hidden="true"
+      className="hidden sm:inline-grid place-items-center size-[max(1.4rem,2.8cqw)] rounded-full border-[1.5px] text-[max(0.8rem,1.6cqw)] leading-none"
+      style={{ borderColor: INK, color: GOLD }}
+    >
+      ✱
+    </span>
+  )
+}
+
 export default function About() {
-  const { about, event, timelineRegions, domains } = hackathonConfig
-  const { cover } = about
   const reduce = useReducedMotion()
+  const section = useRef(null)
+  const still = useMotionValue(1) // reduced motion: the paper is simply there (the section fades in instead)
+  const u = reduce ? still : aboutUnroll
+  const [open, setOpen] = useState(false)
 
-  const rise = (delay = 0, y = 22) => ({
-    initial: reduce ? false : { opacity: 0, y },
-    whileInView: { opacity: 1, y: 0 },
-    viewport: { once: true, amount: 0.3 },
-    transition: { duration: 0.9, ease: EASE, delay },
-  })
+  // Same range as the glass piece's landing (HeroGlass / ShardSection): top of the section from the bottom of
+  // the screen to 0.2 down.
+  const { scrollYProgress } = useScroll({ target: section, offset: ['start end', 'start 0.2'] })
+  const last = useRef(null)
+  const decide = (p) => {
+    const L = smooth(clamp01(p))
+    const prev = last.current
+    last.current = L
+    if (prev === null) return setOpen(L >= OPEN_AT) // first measurement (e.g. a deep link straight to About)
+    if (L > prev && L >= OPEN_AT) setOpen(true)
+    else if (L < prev && L <= CLOSE_AT) setOpen(false)
+  }
+  useMotionValueEvent(scrollYProgress, 'change', decide) // also fires on its first measurement (e.g. a deep link)
 
-  const [mastTop, mastMain, mastBottom] = about.publication.split(' ') // THE / LEONIDA / TIMES
+  useEffect(() => {
+    if (reduce) return
+    const a = animate(aboutUnroll, open ? 1 : 0, open ? { duration: 1.25, ease: [0.45, 0.05, 0.25, 1] } : { duration: 0.9, ease: [0.45, 0, 0.55, 1] })
+    return () => a.stop()
+  }, [open, reduce])
+
+  // The reveal: the clip's bottom edge follows the roll; once fully out, the clip opens past the paper so its
+  // drop shadow shows.
+  const clipPath = useTransform(u, (v) => (v >= 1 ? 'none' : `inset(0 -60px ${((1 - v) * 100).toFixed(2)}% -60px)`))
+  const rollY = useTransform(u, (v) => `${(v * 100).toFixed(2)}%`)
+  const rollOpacity = useTransform(u, (v) => Math.min(1, v * 25) * (1 - smooth(clamp01((v - 0.9) / 0.1))))
+  const rollScale = useTransform(u, [0.9, 1], [1, 0.4]) // the last of the roll flattens out as it lets go
+  const photoScale = useTransform(u, (v) => 1.05 - 0.05 * smooth(clamp01((v - 0.5) / 0.4)))
+
+  const sectionFade = reduce
+    ? { initial: { opacity: 0 }, whileInView: { opacity: 1 }, viewport: { once: true, amount: 0.2 }, transition: { duration: 0.6 } }
+    : {}
 
   return (
-    <section
+    <motion.section
+      ref={section}
       id="about"
       aria-labelledby="about-cover-headline"
-      className="relative z-10 min-h-svh page-gutter pt-24 pb-14 lg:pb-12 flex items-center outline-none"
+      className="relative z-10 page-gutter pt-24 pb-16 sm:pb-20 flex justify-center outline-none"
+      {...sectionFade}
     >
-      <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 xl:gap-16 items-center">
-        {/* ── Mobile masthead (moves off the photo on small screens) ── */}
-        <motion.div {...rise(0, 12)} className="lg:hidden">
-          <p aria-label={about.publication} className="flex items-baseline gap-2.5 text-champagne">
-            <span className="label-caps !tracking-[0.3em]">{mastTop}</span>
-            <span className="font-display uppercase text-5xl tracking-[0.1em] leading-none">{mastMain}</span>
-            <span className="label-caps !tracking-[0.3em]">{mastBottom}</span>
-          </p>
-          <p className="mt-2 label-caps text-sand">{about.editionLine}</p>
-        </motion.div>
+      <div className="relative w-full max-w-[60rem]">
+        {/* the shard comes to rest here, at the top centre of the paper */}
+        <div data-shard-anchor aria-hidden="true" className="absolute inset-x-0 top-0" />
 
-        {/* ── The cover ── */}
         <motion.article
-          {...rise(0, 30)}
-          className="lg:col-span-5 relative w-full aspect-[4/5] max-h-[75svh] lg:max-h-none lg:aspect-auto lg:h-[calc(100svh-8.5rem)] lg:min-h-[560px] lg:max-h-[880px] overflow-hidden bg-dusk shadow-2xl shadow-black/60"
+          className="@container relative w-full shadow-[0_30px_60px_-24px_rgba(0,0,0,0.7)]"
+          style={{
+            clipPath,
+            color: INK,
+            backgroundColor: PAPER,
+            backgroundImage: `${AGED}, ${GRAIN}`,
+          }}
         >
-          <picture>
-            <source type="image/avif" srcSet="/scenes/city-twilight-backdrop.avif" />
-            <source type="image/webp" srcSet="/scenes/city-twilight-backdrop.webp" />
-            <img
-              src="/scenes/city-twilight-backdrop.jpg"
-              alt="Vice City's waterfront towers at dusk"
-              loading="lazy"
-              decoding="async"
-              className="absolute inset-0 h-full w-full object-cover object-[86%_50%]"
-            />
-          </picture>
-          {/* grading: calm sky for the masthead, dark water for the headline */}
-          <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-b from-ink/75 via-ink/10 to-transparent" />
-          <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-ink via-ink/55 to-transparent to-60%" />
-          <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-b from-peach/[0.06] to-transparent mix-blend-soft-light" />
-          {/* inset cream frame */}
-          <div aria-hidden="true" className="pointer-events-none absolute inset-2.5 border border-champagne/25" />
-
-          <div className="relative h-full flex flex-col justify-between p-6 sm:p-8 lg:p-9">
-            {/* Masthead (desktop) */}
-            <div>
-              <motion.div {...rise(0.1, 10)} className="hidden lg:block text-champagne">
-                <p aria-label={about.publication}>
-                  <span aria-hidden="true" className="block label-caps !tracking-[0.4em]">{mastTop}</span>
-                  <span
-                    aria-hidden="true"
-                    className="block font-display uppercase text-[clamp(3.2rem,5.6vw,5.6rem)] tracking-[0.14em] leading-[0.88] text-champagne/90"
-                  >
-                    {mastMain}
-                  </span>
-                  <span aria-hidden="true" className="block label-caps !tracking-[0.62em]">{mastBottom}</span>
-                </p>
-                <p className="mt-3 flex items-center gap-3 label-caps text-sand">
-                  {about.editionLine}
-                  <span aria-hidden="true" className="h-px w-10 bg-gold" />
-                </p>
-              </motion.div>
-
-              {/* Teaser — in the open sky, opposite the headline */}
-              <motion.p
-                {...rise(0.3, 10)}
-                className="mt-6 lg:mt-8 ml-auto max-w-[13rem] text-right font-editorial italic text-xl sm:text-2xl leading-tight text-champagne [text-shadow:0_1px_10px_rgba(11,14,20,0.6)]"
+          <div className="px-[5cqw] pt-[3.5cqw] pb-[max(1.75rem,4.5cqw)]">
+            {/* Masthead */}
+            <Enter u={u} at={0} y={6}>
+              <p
+                className="text-center leading-[1.05] whitespace-nowrap text-[max(2.3rem,11cqw)]"
+                style={{ fontFamily: '"UnifrakturMaguntia", "Old English Text MT", serif' }}
               >
-                <span aria-hidden="true" className="block ml-auto mb-2.5 h-px w-10 bg-gold" />
-                {cover.teaser}
-              </motion.p>
+                The Leonida News
+              </p>
+            </Enter>
+
+            {/* Publication line between double rules */}
+            <div className="mt-[2cqw]">
+              <DoubleRule u={u} at={0.08} />
+              <Enter
+                u={u}
+                at={0.1}
+                y={4}
+                className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-[max(0.45rem,1.1cqw)] italic font-bold uppercase tracking-[0.02em] text-[max(0.78rem,2.05cqw)] [-webkit-text-stroke:0.3px_currentColor]"
+              >
+                <span style={{ fontFamily: '"Old Standard TT", Georgia, serif' }}>Vol. 10, No. 4</span>
+                <Star />
+                <span
+                  className="order-last w-full text-center sm:order-none sm:w-auto"
+                  style={{ fontFamily: '"Old Standard TT", Georgia, serif' }}
+                >
+                  The Special Report
+                </span>
+                <Star />
+                <span style={{ fontFamily: '"Old Standard TT", Georgia, serif' }}>10 April 2045</span>
+              </Enter>
+              <DoubleRule u={u} at={0.13} flip />
             </div>
 
-            {/* Cover headline */}
-            <div>
-              <motion.p {...rise(0.45, 10)} className="flex items-center gap-3 label-caps text-coral">
-                <span aria-hidden="true" className="h-px w-8 bg-coral" />
-                {cover.label}
-              </motion.p>
-              <motion.h2 {...rise(0.55, 18)} id="about-cover-headline" className="mt-3">
-                <span className="block font-display uppercase text-champagne leading-[0.82] tracking-[0.01em] text-[clamp(4.2rem,8.6vw,8.4rem)]">
-                  {cover.hook}
-                  <span className="text-gold">:</span>
-                </span>
-                <span className="mt-3 block max-w-[17ch] font-editorial italic text-[clamp(1.6rem,2.5vw,2.35rem)] leading-[1.05] text-champagne/95">
-                  {cover.headline}
-                </span>
-              </motion.h2>
+            {/* Breaking news */}
+            <Enter
+              u={u}
+              at={0.18}
+              y={0}
+              as="p"
+              className="mt-[2cqw] text-center font-bold uppercase tracking-[0.04em] leading-tight text-balance text-[max(0.9rem,2.75cqw)]"
+            >
+              <span style={{ fontFamily: '"Old Standard TT", Georgia, serif' }}>
+                <span style={{ color: CORAL }}>Breaking News:</span> Creativity Is on the Loose
+              </span>
+            </Enter>
 
-              <div className="mt-6 pt-3 border-t border-champagne/25 flex items-center justify-between gap-4 text-[10px] font-semibold uppercase tracking-[0.2em] text-sand/85">
-                <span>{event.dates}</span>
-                <span className="text-gold">
-                  {event.name} {event.editionNumeral}
-                </span>
-              </div>
+            {/* Main headline, line by line */}
+            <h2
+              id="about-cover-headline"
+              className="mt-[1.2cqw] text-center uppercase leading-[0.94] tracking-[0.01em] text-[max(2.9rem,8.6cqw)]"
+              style={{ fontFamily: '"League Gothic", "Anton", sans-serif' }}
+            >
+              <Enter u={u} at={0.24} y={14} as="span" className="block text-balance">
+                Wanted: The Next Generation
+              </Enter>
+              <Enter u={u} at={0.33} y={14} as="span" className="block">
+                of Game Changers
+              </Enter>
+            </h2>
+
+            {/* Photograph */}
+            <Enter u={u} at={0.44} y={0} className="mt-[3cqw]">
+              <figure className="relative overflow-hidden aspect-[1600/746]" style={{ backgroundColor: SAND }}>
+                <motion.picture className="block h-full w-full" style={{ scale: photoScale }}>
+                  <source
+                    type="image/avif"
+                    srcSet="/news/leonida-skyline-800.avif 800w, /news/leonida-skyline-1600.avif 1600w"
+                    sizes="(min-width: 1024px) 56rem, 92vw"
+                  />
+                  <source
+                    type="image/webp"
+                    srcSet="/news/leonida-skyline-800.webp 800w, /news/leonida-skyline-1600.webp 1600w"
+                    sizes="(min-width: 1024px) 56rem, 92vw"
+                  />
+                  <img
+                    src="/news/leonida-skyline-1600.jpg"
+                    alt="The Vice City waterfront: palm trees, gulls over the bay and the skyline, in an old newspaper print"
+                    loading="lazy"
+                    decoding="async"
+                    width="1600"
+                    height="746"
+                    className="h-full w-full object-cover"
+                  />
+                </motion.picture>
+                {/* printed-on-paper: a whisper of the paper tone over the photo */}
+                <div aria-hidden="true" className="absolute inset-0 mix-blend-multiply" style={{ backgroundColor: 'rgba(240,232,215,0.18)' }} />
+              </figure>
+            </Enter>
+
+            {/* Bottom headline */}
+            <Enter
+              u={u}
+              at={0.84}
+              y={8}
+              as="p"
+              className="mt-[2.6cqw] text-center font-display uppercase leading-[1.02] text-balance text-[max(1.35rem,4.15cqw)]"
+            >
+              Vice City Is Calling. Are You Ready to Answer?
+            </Enter>
+
+            {/* End of the page */}
+            <div className="mt-[max(2.25rem,6cqw)]">
+              <DoubleRule u={u} at={0.8} />
             </div>
           </div>
         </motion.article>
 
-        {/* ── Inside This Issue ── */}
-        <motion.div {...rise(0.15)} className="lg:col-span-7">
-          {/* Running header */}
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b-[3px] border-double border-sand/35 label-caps text-sand/75">
-            <span>{about.publication}</span>
-            <span>{about.editionLine}</span>
-          </div>
-
-          <p className="mt-6 label-caps text-gold">
-            Inside This Issue <span className="text-sand/50">·</span> <span className="text-sand">About The Hackathon</span>
-          </p>
-          <h3 className="mt-3 font-display uppercase text-champagne tracking-wide leading-[0.95] text-[clamp(2rem,3.1vw,3rem)]">
-            {about.heading}
-          </h3>
-          <p className="mt-4 font-editorial text-[1.15rem] sm:text-[1.2rem] text-sand leading-relaxed max-w-2xl">
-            {about.introduction}
-          </p>
-
-          <dl className="mt-6 border-t border-sand/20">
-            {/* The Route */}
-            <ContentsRow label="The Route">
-              <a href="#timeline" className="group inline-flex flex-wrap items-center gap-x-3 gap-y-1">
-                {timelineRegions.map((r, i) => (
-                  <span key={r.id} className="inline-flex items-center gap-3">
-                    <span className="font-display uppercase text-lg tracking-wide text-champagne group-hover:text-peach transition-colors">
-                      {r.regionName}
-                    </span>
-                    {i < timelineRegions.length - 1 && <span aria-hidden="true" className="text-gold/60">→</span>}
-                  </span>
-                ))}
-                <ArrowRight aria-hidden="true" className="h-4 w-4 text-gold transition-transform group-hover:translate-x-1" />
-              </a>
-            </ContentsRow>
-
-            {/* The 24 Hours */}
-            <ContentsRow label="The 24 Hours">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-5 gap-y-3">
-                {about.highlights.map((h) => (
-                  <div key={h.label}>
-                    <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-sand/60">{h.label}</p>
-                    <p className="mt-0.5 font-display uppercase text-lg tracking-wide text-gold leading-tight">{h.value}</p>
-                    <p className="mt-0.5 text-xs text-sand/80 leading-snug">{h.detail}</p>
-                  </div>
-                ))}
-              </div>
-            </ContentsRow>
-
-            {/* The Beat */}
-            <ContentsRow label="The Beat">
-              <a href="#domains" className="group inline-flex flex-wrap items-center gap-x-3 gap-y-1">
-                {domains.map((d, i) => (
-                  <span key={d.id} className="inline-flex items-center gap-3">
-                    <span className="font-display uppercase text-lg tracking-wide text-champagne group-hover:text-peach transition-colors">
-                      {d.title}
-                    </span>
-                    {i < domains.length - 1 && <span aria-hidden="true" className="text-gold/60">·</span>}
-                  </span>
-                ))}
-                <ArrowRight aria-hidden="true" className="h-4 w-4 text-gold transition-transform group-hover:translate-x-1" />
-              </a>
-            </ContentsRow>
-
-            {/* Why Apply */}
-            <ContentsRow label="Why Apply">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-sand/60">
-                Objectives &amp; Purpose · Why We Build
-              </p>
-              <ul className="mt-1.5 space-y-1.5">
-                {about.objectives.map((o) => (
-                  <li key={o} className="flex items-start gap-3 font-editorial italic text-[1.08rem] leading-snug text-champagne">
-                    <span aria-hidden="true" className="mt-3 h-px w-3 shrink-0 bg-gold" />
-                    <span>{o}</span>
-                  </li>
-                ))}
-              </ul>
-            </ContentsRow>
-          </dl>
-        </motion.div>
+        {/* The rolled edge: travels down with the reveal, casting a shadow on what is still to come */}
+        {!reduce && (
+          <motion.div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-full" style={{ y: rollY }}>
+            <motion.div
+              className="absolute -inset-x-[6px] -top-[9px] h-[18px] rounded-full sm:-top-[12px] sm:h-6"
+              style={{
+                opacity: rollOpacity,
+                scaleY: rollScale,
+                background: `linear-gradient(to bottom, #d6ccb7 0%, ${PAPER} 30%, #fbf6ea 45%, #d9cfba 72%, #a59880 100%)`,
+                boxShadow: '0 12px 18px -8px rgba(0,0,0,0.55), 0 2px 3px rgba(0,0,0,0.25)',
+              }}
+            />
+          </motion.div>
+        )}
       </div>
-    </section>
-  )
-}
-
-// One "department" of the contents page: gold label column + content.
-function ContentsRow({ label, children }) {
-  return (
-    <div className="grid grid-cols-1 sm:grid-cols-[8.5rem_minmax(0,1fr)] gap-x-6 gap-y-2 py-4 border-b border-sand/20">
-      <dt className="label-caps text-gold sm:pt-1.5">{label}</dt>
-      <dd>{children}</dd>
-    </div>
+    </motion.section>
   )
 }
