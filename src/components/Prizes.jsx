@@ -66,7 +66,7 @@ function Reel({ digit, on, delay, className }) {
     <span className="relative inline-block overflow-hidden">
       <span className="invisible">{digit}</span>
       <motion.span
-        className="absolute inset-x-0 top-0 flex flex-col items-center"
+        className="absolute inset-x-0 top-0 flex flex-col items-center will-change-transform" // drawn once, then only moved
         initial={false}
         animate={{ y: on ? `${-(10 + Number(digit)) * 5}%` : '0%' }}
         transition={on ? { duration: 0.75, ease: EASE, delay } : { duration: 0.25 }}

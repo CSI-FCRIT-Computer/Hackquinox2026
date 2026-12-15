@@ -213,7 +213,7 @@ export default function About() {
                   <img
                     src="/news/leonida-skyline-1600.jpg"
                     alt="The Vice City waterfront: palm trees, gulls over the bay and the skyline, in an old newspaper print"
-                    loading="lazy"
+                    fetchPriority="high" // not lazy: Explore glides straight here, so it must be in before the paper unrolls
                     decoding="async"
                     width="1600"
                     height="746"

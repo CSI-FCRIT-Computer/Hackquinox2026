@@ -136,7 +136,7 @@ function FileCard({ domain, i, dx, maxDx, onOpen, reduce }) {
   const opacity = useTransform(k, (v) => clamp01(v * 4))
 
   return (
-    <motion.div ref={ref} style={reduce ? { rotate: rot } : { x, y, rotate, opacity, zIndex: 10 - Math.round(Math.abs(dx) / 100) }} className="relative">
+    <motion.div ref={ref} style={reduce ? { rotate: rot } : { x, y, rotate, opacity, zIndex: 10 - Math.round(Math.abs(dx) / 100) }} className="relative will-change-transform">
       <button
         type="button"
         onClick={(e) => onOpen(domain, i, e.currentTarget)}
