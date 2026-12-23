@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react'
-import { motion, useReducedMotion } from 'framer-motion'
+import { useState, useEffect, useRef } from 'react'
+import { motion, useInView, useReducedMotion } from 'framer-motion'
 import { Play } from 'lucide-react'
 import { hackathonConfig } from '../config/hackathonConfig'
 import { useExploreGate } from '../hooks/useExploreGate'
@@ -87,6 +87,47 @@ function KeyArt() {
 // GTA-style HUD text: flat, heavy, with a hard drop shadow instead of a glow.
 const HUD_SHADOW = '[text-shadow:0_2px_0_rgba(11,14,20,0.7)]'
 
+// Its own component so the once-a-second tick re-renders these digits, not the whole hero.
+function Countdown({ event }) {
+  const [countdown, setCountdown] = useState(() =>
+    computeCountdown(event.countdownTargetISO, event.countdownTimeZone)
+  )
+  useEffect(() => {
+    if (!event.countdownTargetISO) return
+    const interval = setInterval(() => {
+      setCountdown(computeCountdown(event.countdownTargetISO, event.countdownTimeZone))
+    }, 1000)
+    return () => clearInterval(interval)
+  }, [event.countdownTargetISO, event.countdownTimeZone])
+
+  const countdownUnits = [
+    { label: 'D', value: countdown.days },
+    { label: 'H', value: countdown.hours },
+    { label: 'M', value: countdown.minutes },
+    { label: 'S', value: countdown.seconds },
+  ]
+
+  return countdown.status === 'live' ? (
+    <p className="font-display uppercase text-2xl tracking-wide text-lagoon">{event.name} is live</p>
+  ) : (
+    <>
+      <p className="label-caps text-sand">Mission starts in</p>
+      <p className="mt-1 font-display text-[1.75rem] sm:text-4xl lg:text-5xl tabular-nums tracking-wide text-white leading-none">
+        {countdownUnits.map((unit, i) => (
+          <span key={unit.label}>
+            {unit.value}
+            <span className="text-[0.4em] text-peach ml-0.5">{unit.label}</span>
+            {i < countdownUnits.length - 1 && <span className="mx-1.5 text-white/50">:</span>}
+          </span>
+        ))}
+      </p>
+      {countdown.status === 'tbd' && (
+        <p className="mt-2 text-[11px] text-sand/80">{event.countdownTimezoneNote}</p>
+      )}
+    </>
+  )
+}
+
 export default function Hero() {
   const reduce = useReducedMotion()
   const { event } = hackathonConfig
@@ -99,16 +140,8 @@ export default function Hero() {
   // keeps its own <img> laid out but invisible, as the glass measures it.
   const glassActive = gate.isOpen && !reduce
 
-  const [countdown, setCountdown] = useState(() =>
-    computeCountdown(event.countdownTargetISO, event.countdownTimeZone)
-  )
-  useEffect(() => {
-    if (!event.countdownTargetISO) return
-    const interval = setInterval(() => {
-      setCountdown(computeCountdown(event.countdownTargetISO, event.countdownTimeZone))
-    }, 1000)
-    return () => clearInterval(interval)
-  }, [event.countdownTargetISO, event.countdownTimeZone])
+  const section = useRef(null)
+  const inView = useInView(section, { initial: true }) // endless loops stop once the hero is off screen
 
   const timing = (t) => (landing ? t : { duration: 0 })
 
@@ -119,15 +152,9 @@ export default function Hero() {
     transition: timing({ duration: 0.6, ease: EASE, delay }),
   })
 
-  const countdownUnits = [
-    { label: 'D', value: countdown.days },
-    { label: 'H', value: countdown.hours },
-    { label: 'M', value: countdown.minutes },
-    { label: 'S', value: countdown.seconds },
-  ]
-
   return (
     <section
+      ref={section}
       id="home"
       aria-label={`${event.name} ${event.editionNumeral}`}
       className={`relative h-[100svh] min-h-[560px] overflow-hidden ${glassActive ? '' : 'bg-[#74abc6]'}`}
@@ -136,7 +163,7 @@ export default function Hero() {
           has taken over (all of them measure this <img>); before that it keeps a slow loading-screen pan. */}
       <div className="absolute inset-0 z-0 overflow-hidden" aria-hidden="true">
         <div
-          className={`absolute inset-0 animate-loading-pan portrait:[background:var(--hero-fill)] ${holding || isEntering || glassActive ? '[animation-play-state:paused]' : ''} ${glassActive ? 'invisible' : ''}`}
+          className={`absolute inset-0 animate-loading-pan portrait:[background:var(--hero-fill)] ${holding || isEntering || glassActive ? '[animation-play-state:paused]!' : ''} ${glassActive ? 'invisible' : ''}`}
           style={{ '--hero-fill': HERO_FILL }}
         >
           <KeyArt />
@@ -225,7 +252,7 @@ export default function Hero() {
               >
                 <span>Explore The City</span>
                 <span className="relative hidden sm:block h-px w-12 bg-champagne/60 overflow-hidden transition-all duration-500 group-hover:w-20 group-hover:bg-coral">
-                  <span className="absolute inset-y-0 left-0 w-1/2 bg-champagne animate-[explorePulse_2.4s_ease-in-out_infinite] motion-reduce:animate-none" />
+                  <span className={`absolute inset-y-0 left-0 w-1/2 bg-champagne animate-[explorePulse_2.4s_ease-in-out_infinite] motion-reduce:animate-none ${inView ? '' : '[animation-play-state:paused]!'}`} />
                 </span>
               </button>
             </motion.div>
@@ -233,25 +260,7 @@ export default function Hero() {
 
           {/* Countdown as a game HUD readout */}
           <motion.div {...rise(1.4)} aria-label="Event countdown" className={`lg:text-right ${HUD_SHADOW}`}>
-            {countdown.status === 'live' ? (
-              <p className="font-display uppercase text-2xl tracking-wide text-lagoon">{event.name} is live</p>
-            ) : (
-              <>
-                <p className="label-caps text-sand">Mission starts in</p>
-                <p className="mt-1 font-display text-[1.75rem] sm:text-4xl lg:text-5xl tabular-nums tracking-wide text-white leading-none">
-                  {countdownUnits.map((unit, i) => (
-                    <span key={unit.label}>
-                      {unit.value}
-                      <span className="text-[0.4em] text-peach ml-0.5">{unit.label}</span>
-                      {i < countdownUnits.length - 1 && <span className="mx-1.5 text-white/50">:</span>}
-                    </span>
-                  ))}
-                </p>
-                {countdown.status === 'tbd' && (
-                  <p className="mt-2 text-[11px] text-sand/80">{event.countdownTimezoneNote}</p>
-                )}
-              </>
-            )}
+            <Countdown event={event} />
           </motion.div>
         </div>
       </motion.div>

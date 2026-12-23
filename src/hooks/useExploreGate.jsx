@@ -1,5 +1,6 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 
 // Explore-first landing: the hero is the only viewport until the visitor chooses to enter.
 // state: 'locked' | 'entering' | 'open'
@@ -14,6 +15,7 @@ const GLIDE_MS = 1700
 export const REVEAL_MS = SHATTER_MS + PAUSE_MS + GLIDE_MS
 const QUICK_MS = 700 // menu links: a quick glide to the section, never the gunshot
 const FAILSAFE_MS = COVER_MS + REVEAL_MS + 1500 // the lock is always released, even if a timer/frame is lost
+const DOWN_KEYS = new Set([' ', 'Spacebar', 'PageDown', 'ArrowDown'])
 const SCROLL_KEYS = new Set([' ', 'Spacebar', 'PageDown', 'PageUp', 'ArrowDown', 'ArrowUp', 'End', 'Home'])
 
 const GateContext = createContext(null)
@@ -41,6 +43,9 @@ function prefersReducedMotion() {
 function isInteractive(el) {
   return Boolean(el?.closest?.('a, button, input, textarea, select, [contenteditable="true"], [role="button"]'))
 }
+
+// Back at the top, with the hero window whole again.
+const atHero = () => window.scrollY < window.innerHeight * 0.05
 
 const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
 
@@ -171,8 +176,7 @@ export function ExploreGateProvider({ children }) {
       if (state === 'open') {
         // Back at the hero with the window whole again: Explore fires the gunshot again. Anywhere else (or with
         // reduced motion) it simply goes to the section.
-        const atHero = window.scrollY < window.innerHeight * 0.05
-        if (!atHero || prefersReducedMotion()) {
+        if (!atHero() || prefersReducedMotion()) {
           jumpTo(hash)
           return
         }
@@ -180,7 +184,7 @@ export function ExploreGateProvider({ children }) {
       }
 
       if (prefersReducedMotion()) {
-        setState('open')
+        flushSync(() => setState('open')) // the scroll lock must be off first, or it pulls the page back up
         jumpTo(hash)
         return
       }
@@ -199,6 +203,48 @@ export function ExploreGateProvider({ children }) {
     },
     [state, phase, glideTo]
   )
+
+  // Back at the hero, scrolling down plays the same shot, shatter and glide as Explore. Left to the scroll alone, the
+  // break only went as far as the wheel did: no shot, and a window stuck half broken.
+  useEffect(() => {
+    if (state !== 'open' || phase !== null) return
+    let fired = false // enter() takes a render to lock the page; more wheel events can arrive before that
+    let touch = null
+    const fire = (e) => {
+      if (!fired && (!atHero() || prefersReducedMotion())) return
+      if (e.cancelable) e.preventDefault()
+      if (fired) return
+      fired = true
+      enter('#about')
+    }
+    const onWheel = (e) => {
+      if (!e.ctrlKey && e.deltaY > Math.abs(e.deltaX)) fire(e)
+    }
+    const onTouchStart = (e) => {
+      touch = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null
+    }
+    const onTouchMove = (e) => {
+      if (!touch || e.touches.length !== 1) return
+      const up = touch.y - e.touches[0].clientY
+      if (up > Math.abs(e.touches[0].clientX - touch.x)) fire(e)
+    }
+    const onKey = (e) => {
+      if (DOWN_KEYS.has(e.key) && !e.shiftKey && !e.defaultPrevented && !isInteractive(e.target)) fire(e)
+    }
+    // On the hero and navbar only: a page-wide blocking wheel or touch listener would slow scrolling everywhere.
+    const hero = document.getElementById('home')
+    const wheelOn = [hero, document.querySelector('nav')].filter(Boolean)
+    wheelOn.forEach((el) => el.addEventListener('wheel', onWheel, { passive: false }))
+    hero?.addEventListener('touchstart', onTouchStart, { passive: true })
+    hero?.addEventListener('touchmove', onTouchMove, { passive: false })
+    window.addEventListener('keydown', onKey)
+    return () => {
+      wheelOn.forEach((el) => el.removeEventListener('wheel', onWheel))
+      hero?.removeEventListener('touchstart', onTouchStart)
+      hero?.removeEventListener('touchmove', onTouchMove)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [state, phase, enter])
 
   // Menu links: once the visitor is in, a quick glide from wherever they are (the gunshot is Explore's alone).
   // Any wheel, touch or key press hands the page straight back to them.

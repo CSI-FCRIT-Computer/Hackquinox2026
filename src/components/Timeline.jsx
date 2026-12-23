@@ -110,12 +110,14 @@ function Stop({ region, i, total, on, reduce }) {
     <motion.article
       id={STOP_IDS[i]}
       aria-label={`Stop ${i + 1}: ${region.regionName}`}
-      className="scroll-mt-28 py-[10svh] first:pt-0 lg:py-[14svh]"
+      className="py-[10svh] lg:py-[14svh]"
       initial={false}
       animate={{ opacity: on ? 1 : 0.45 }}
       transition={fade}
     >
-      <div className="relative max-w-[34rem] rotate-[-0.7deg] bg-[#F4EFE4] p-[2.2%] shadow-[0_20px_45px_rgba(0,0,0,.6)]">
+      {/* the line every photo comes to when its stop is picked (on top of the page's 5rem scroll padding): just under
+          the strip on phones, beside the top of the map on wide screens; the text below it plays no part */}
+      <div className="relative max-w-[34rem] scroll-mt-[calc(24svh+2.25rem)] lg:scroll-mt-[max(1rem,calc(50svh-23.5rem))] rotate-[-0.7deg] bg-[#F4EFE4] p-[2.2%] shadow-[0_20px_45px_rgba(0,0,0,.6)]">
         <div className="relative aspect-[2552/1699] overflow-hidden bg-ink">
           <motion.picture className="absolute inset-0" initial={false} animate={{ scale: on ? 1 : 1.06 }} transition={fade}>
             <source type="image/avif" srcSet={`/postcards/${region.id}-1280.avif 1280w, /postcards/${region.id}-full.avif 2552w`} sizes="(min-width: 1024px) 544px, 92vw" />
@@ -178,7 +180,7 @@ export default function Timeline() {
   const activeId = useActiveSection(STOP_IDS) // the stop in the middle band of the screen
   const active = Math.max(0, STOP_IDS.indexOf(activeId))
   const here = regions[active]
-  const pick = (i) => document.getElementById(STOP_IDS[i])?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' })
+  const pick = (i) => document.getElementById(STOP_IDS[i])?.firstElementChild.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' })
   const counter = (
     <span aria-live="polite">
       STOP <span className="text-champagne">{two(active + 1)}</span> / {two(regions.length)}

@@ -8,12 +8,12 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
  * way. Cards are keyed by their place on an endless ring (v), not by domain, which is what makes 4 → 1 seamless.
  */
 
-// Per domain: what the picture shows, and the detail of it used beside the brief (zoom, and the point zoomed on).
-const ART = {
-  'ai-ml': { alt: 'A crowded crosswalk with a pedestrian picked out by tracking boxes', zoom: 2.1, at: '50% 30%' },
-  cybersecurity: { alt: 'Source code on a dark screen with the words cyber attack in red', zoom: 1.9, at: '45% 56%' },
-  'web-dev': { alt: 'Website wireframes glowing on a dark screen', zoom: 1.9, at: '22% 45%' },
-  'open-innovation': { alt: 'A maker building a detailed miniature workshop by lamplight', zoom: 2.1, at: '18% 62%' },
+// what each domain's picture shows
+const ALT = {
+  'ai-ml': 'A crowded crosswalk with a pedestrian picked out by tracking boxes',
+  cybersecurity: 'Source code on a dark screen with the words cyber attack in red',
+  'web-dev': 'Website wireframes glowing on a dark screen',
+  'open-innovation': 'A maker building a detailed miniature workshop by lamplight',
 }
 const RANGE = [-3, -2, -1, 0, 1, 2, 3] // places kept ready around the selected one; only the middle three show
 const TURN = { type: 'spring', stiffness: 170, damping: 23 }
@@ -22,7 +22,7 @@ const SWIPE = 45 // px of drag that turns the ring by one
 const mod = (n, m) => ((n % m) + m) % m
 const two = (n) => String(n).padStart(2, '0')
 
-function Art({ id, sizes, alt = '', className = '', style }) {
+export function Art({ id, sizes, alt = '', className = '' }) {
   const set = (ext) => `/tracks/${id}-loadout-640.${ext} 640w, /tracks/${id}-loadout-1104.${ext} 1104w`
   return (
     <picture>
@@ -38,7 +38,6 @@ function Art({ id, sizes, alt = '', className = '', style }) {
         decoding="async"
         draggable="false"
         className={`h-full w-full object-cover ${className}`}
-        style={style}
       />
     </picture>
   )
@@ -70,7 +69,7 @@ function Card({ v, pos, domain, n, selected, onPick }) {
     >
       <Art
         id={domain.id}
-        alt={selected ? ART[domain.id].alt : ''}
+        alt={selected ? ALT[domain.id] : ''}
         sizes="(min-width: 1024px) 38rem, (min-width: 640px) 27rem, 100vw"
         className="transition-transform duration-700 ease-out group-hover:scale-[1.04]"
       />
@@ -216,11 +215,10 @@ export default function Loadout({ domains, onOpen, paused }) {
       </p>
 
       {/* the selected domain's brief: all four share one cell, so the page never changes height */}
-      <div className="page-gutter mx-auto mt-8 max-w-[64rem] lg:flex lg:items-center lg:gap-10">
-        <div className="grid flex-1">
+      <div className="page-gutter mx-auto mt-6 max-w-[46rem] text-center">
+        <div className="grid">
           {domains.map((domain, n) => {
             const on = n === selected
-            const art = ART[domain.id]
             return (
               <motion.div
                 key={domain.id}
@@ -228,18 +226,13 @@ export default function Loadout({ domains, onOpen, paused }) {
                 initial={false}
                 animate={on ? { opacity: 1, x: 0, visibility: 'visible' } : { opacity: 0, x: reduce ? 0 : 24, transitionEnd: { visibility: 'hidden' } }}
                 transition={{ duration: reduce ? 0 : on ? 0.4 : 0.15, delay: on && !reduce ? 0.14 : 0, ease: [0.22, 1, 0.36, 1] }}
-                className="[grid-area:1/1] grid grid-cols-[5.5rem_minmax(0,1fr)] items-start gap-x-4 sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-x-7"
+                className="[grid-area:1/1]"
               >
-                <div className="aspect-square overflow-hidden sm:row-span-2 sm:aspect-[4/3]">
-                  <Art id={domain.id} sizes="24rem" style={{ transform: `scale(${art.zoom})`, transformOrigin: art.at }} />
-                </div>
-                <div className="self-end">
-                  <p className="text-sm font-bold text-gold">
-                    Mission {two(n + 1)} of {two(count)}
-                  </p>
-                  <h3 className="mt-1.5 font-display text-3xl uppercase leading-[0.95] tracking-wide text-champagne sm:text-4xl">{domain.title}</h3>
-                </div>
-                <p className="max-sm:col-span-2 mt-3 max-w-[34rem] text-sm leading-relaxed text-sand sm:text-base">{domain.shortDescription}</p>
+                <p className="text-sm font-bold text-gold">
+                  Mission {two(n + 1)} of {two(count)}
+                </p>
+                <h3 className="mt-1.5 font-display text-3xl uppercase leading-[0.95] tracking-wide text-champagne sm:text-4xl">{domain.title}</h3>
+                <p className="mx-auto mt-3 max-w-[36rem] text-pretty text-sm leading-relaxed text-sand sm:text-base">{domain.shortDescription}</p>
               </motion.div>
             )
           })}
@@ -248,7 +241,7 @@ export default function Loadout({ domains, onOpen, paused }) {
           type="button"
           onClick={open}
           aria-haspopup="dialog"
-          className="mt-6 w-full shrink-0 cursor-pointer bg-champagne px-7 py-4 text-sm font-extrabold uppercase tracking-[0.16em] text-ink outline-none transition-colors hover:bg-coral focus-visible:ring-2 focus-visible:ring-gold focus-visible:ring-offset-2 focus-visible:ring-offset-ink sm:w-auto lg:mt-0"
+          className="mt-6 w-full cursor-pointer bg-champagne px-9 py-4 text-sm font-extrabold uppercase tracking-[0.16em] text-ink outline-none transition-colors hover:bg-coral focus-visible:ring-2 focus-visible:ring-gold focus-visible:ring-offset-2 focus-visible:ring-offset-ink sm:w-auto"
         >
           Open dossier
         </button>

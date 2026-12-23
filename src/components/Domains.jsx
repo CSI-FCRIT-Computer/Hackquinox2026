@@ -3,115 +3,24 @@ import { createPortal } from 'react-dom'
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion'
 import { X } from 'lucide-react'
 import '@fontsource/special-elite/400.css'
-import '@fontsource/league-gothic/400.css'
 import { hackathonConfig } from '../config/hackathonConfig'
-import Loadout from './Loadout'
+import Loadout, { Art } from './Loadout'
 
 /*
- * Tracks: the domain is picked on the loadout ring (Loadout). Opening its dossier swings the cover of a case file open
- * on the full briefing, typed out as real text.
+ * Tracks: the domain is picked on the loadout ring (Loadout). Opening its dossier swings a dark classified cover open
+ * on the full briefing.
  */
 
-// Evidence photo per track (files in /public/tracks; "-1024" is the photo at its own size, never upscaled).
-const TRACK_PHOTOS = {
-  'ai-ml': { alt: 'A crowded crosswalk with a pedestrian picked out by red tracking boxes', focus: '50% 38%', w: 736 },
-  cybersecurity: { alt: 'A magnifying glass over source code, highlighting the words cyber attack', focus: '45% 50%', w: 735 },
-  'web-dev': { alt: 'Hand-drawn website wireframes on a sketch sheet, marked Idea #1 in red', focus: '50% 50%', w: 736 },
-  'open-innovation': { alt: 'A maker at his workbench building a detailed miniature workshop by lamplight', focus: '50% 50%', w: 736 },
-}
-const PHOTO_SIZES = '(min-width: 1024px) 300px, 60vw'
-
-function TrackPhoto({ id, className = '' }) {
-  const photo = TRACK_PHOTOS[id]
-  if (!photo) return null
-  const set = (ext) => `/tracks/${id}-640.${ext} 640w, /tracks/${id}-1024.${ext} ${photo.w}w`
-  return (
-    <picture>
-      <source type="image/avif" srcSet={set('avif')} sizes={PHOTO_SIZES} />
-      <source type="image/webp" srcSet={set('webp')} sizes={PHOTO_SIZES} />
-      <img
-        src={`/tracks/${id}-1024.jpg`}
-        alt={photo.alt}
-        width="1024"
-        height="768"
-        loading="lazy"
-        decoding="async"
-        draggable="false"
-        className={`h-full w-full object-cover sepia-[.25] contrast-[1.05] ${className}`}
-        style={{ objectPosition: photo.focus }}
-      />
-    </picture>
-  )
-}
-
 const TYPE = '"Special Elite", "Courier New", monospace'
-const GOTHIC = '"League Gothic", "Anton", sans-serif'
-const INK = '#2A2118'
-const STAMP = '#A63A2B'
-// vintage parchment folders: body, light catching the top, darker edges, typed text
-const MANILA = '#D8BE88'
-const MANILA_LIGHT = '#E9D6AA'
-const MANILA_BACK = '#B99B66'
-const FOLDER_INK = '#51402C'
-const SHEET = '#EDE5D3'
-const GRAIN = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.3 0 0 0 0 0.22 0 0 0 0 0.12 0 0 0 .14 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`
-// long paper fibres running across the sheet, under the fine grain
-const FIBRE = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012 .42' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.32 0 0 0 0 0.25 0 0 0 0 0.17 0 0 0 .16 -.03'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E")`
-// worn edges and a coffee-ring-ish stain, so no two covers look printed
-const WEAR = [
-  'radial-gradient(ellipse 120% 95% at 45% 40%, transparent 55%, rgba(90,60,25,.28))',
-  'radial-gradient(circle at 78% 82%, transparent 9%, rgba(120,80,35,.10) 10%, transparent 12.5%)',
-]
-// patchy ink for stamps
-const STAMP_MASK = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='s'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.7' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -2.6 0 0 0 2.15'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23s)'/%3E%3C/svg%3E")`
-const stampInk = { color: STAMP, borderColor: STAMP, maskImage: STAMP_MASK, WebkitMaskImage: STAMP_MASK }
-const paper = (color) => ({ backgroundColor: color, backgroundImage: `${WEAR.join(', ')}, ${FIBRE}, ${GRAIN}` })
-// a folder cover: light falling across the top, edges darkened and handled
-const folder = {
-  ...paper(MANILA),
-  backgroundImage: `linear-gradient(155deg, ${MANILA_LIGHT}d9, ${MANILA_LIGHT}00 38%, transparent 72%, rgba(81,64,44,.14)), ${paper(MANILA).backgroundImage}`,
-  boxShadow: `inset 0 0 0 1px ${MANILA_BACK}, inset 0 0 22px ${MANILA_BACK}b3, inset 0 1px 0 ${MANILA_LIGHT}`,
-}
-
 const fileNo = (i) => `No. ${String(i + 1).padStart(2, '0')}`
 
-// The front cover of a folder; sizes in cqw of the cover so it scales as one object.
-function Cover({ domain, i }) {
-  return (
-    <div className="@container absolute inset-0 overflow-hidden" style={{ ...folder, color: FOLDER_INK, fontFamily: TYPE }}>
-      <div className="flex justify-between px-[7%] pt-[6%] text-[3.6cqw] tracking-[0.12em] opacity-75">
-        <span>FILE {fileNo(i)}</span>
-        <span>HQX / 3.0</span>
-      </div>
-      <div className="mt-[7%] flex justify-center px-[6%]">
-        <span
-          className="block -rotate-2 border-[0.9cqw] border-double px-[4cqw] pb-[1cqw] pt-[1.8cqw] text-center uppercase leading-[0.9] text-[13cqw]"
-          style={{ ...stampInk, fontFamily: GOTHIC }}
-        >
-          {domain.title}
-        </span>
-      </div>
-      <p className="mx-[8%] mt-[6%] text-[3.7cqw] leading-[1.45] opacity-85 line-clamp-3">{domain.shortDescription}</p>
-
-      {/* evidence photo, paper-clipped on */}
-      <div className="absolute bottom-[8%] left-[7%] w-[52%] rotate-[-3deg] bg-[#F4EFE4] p-[2.4cqw] pb-[6cqw] shadow-[0_3px_8px_rgba(40,25,10,.35)]">
-        <div className="aspect-[4/3] overflow-hidden">
-          <TrackPhoto id={domain.id} />
-        </div>
-        <span className="absolute bottom-[1.6cqw] left-[3cqw] text-[2.9cqw] opacity-70">EXHIBIT {String.fromCharCode(65 + i)}</span>
-        <svg aria-hidden="true" viewBox="0 0 12 34" className="absolute -top-[5cqw] left-[14%] w-[4.5cqw]" fill="none" stroke="#8B8F96" strokeWidth="1.5">
-          <path d="M3 22V6a3 3 0 0 1 6 0v20a4.5 4.5 0 0 1-9 0V9" />
-        </svg>
-      </div>
-      <span
-        className="absolute bottom-[10%] right-[8%] rotate-[-8deg] border-[0.6cqw] px-[2cqw] pt-[0.8cqw] text-[5.2cqw] uppercase tracking-wide"
-        style={{ ...stampInk, fontFamily: GOTHIC }}
-      >
-        Open file
-      </span>
-    </div>
-  )
+// the dossier's own colours: navy, purple and card surfaces, muted gold edges, cream and beige type, sunset accent
+const PAGE = {
+  backgroundColor: '#10111B',
+  backgroundImage:
+    'radial-gradient(ellipse 70% 40% at 100% 0%, rgba(231,125,114,.16), transparent), linear-gradient(200deg, #21182E, #10111B 70%)',
 }
+const EDGE = 'border border-[#A88B5A]/60'
 
 export default function Domains() {
   const { domains } = hackathonConfig
@@ -159,15 +68,18 @@ const SWING = { duration: 0.95, ease: [0.6, 0, 0.2, 1] }
 
 function Field({ label, children }) {
   return (
-    <div className="mt-6">
-      <dt className="text-[11px] tracking-[0.3em] opacity-60">{label}</dt>
-      <dd className="mt-1.5">{children}</dd>
+    <div className="mt-7">
+      <dt className="flex items-center gap-4 font-display text-xl uppercase leading-none tracking-wide text-[#E77D72]">
+        {label}
+        <span aria-hidden="true" className="h-px flex-1 bg-[#A88B5A]/40" />
+      </dt>
+      <dd className="mt-3">{children}</dd>
     </div>
   )
 }
 
-// The open file: on wide screens the cover swings open to the left (its inside holds the photo) beside the briefing
-// sheet; on narrow ones the cover swings away and the sheet fills the screen.
+// The open dossier: on wide screens the cover swings open to the left (its inside is the picture) beside the briefing;
+// on narrow ones it flips up to sit above it. The briefing scrolls inside itself, its close button always in reach.
 function Briefing({ domain, i, onClose, reduce }) {
   const closeRef = useRef(null)
   const panelRef = useRef(null)
@@ -195,13 +107,15 @@ function Briefing({ domain, i, onClose, reduce }) {
   }, [onClose])
 
   const swing = !reduce
+  const opened = wide ? { rotateY: -180, rotateX: 0 } : { rotateY: 0, rotateX: 180 }
+  const shut = { rotateY: 0, rotateX: 0 }
   return (
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0, transition: { duration: 0.25, delay: swing ? 0.6 : 0 } }}
       onClick={onClose}
-      className="fixed inset-0 z-[75] flex items-center justify-center bg-ink/80 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[75] flex items-center justify-center bg-[#08080f]/85 p-4 backdrop-blur-sm"
     >
       <motion.div
         ref={panelRef}
@@ -216,80 +130,92 @@ function Briefing({ domain, i, onClose, reduce }) {
         className="relative w-full max-w-[32rem] lg:max-w-[64rem]"
         style={{ perspective: 2400 }}
       >
-        <div className="relative h-[min(88vh,44rem)] lg:ml-[50%] lg:h-[min(88vh,48rem)]">
-          {/* the briefing sheet */}
-          <div className="absolute inset-0 max-lg:top-[38%] overflow-y-auto px-[8%] py-[7%] [scrollbar-width:thin] shadow-[0_30px_80px_rgba(0,0,0,.6)]" style={{ ...paper(SHEET), color: INK, fontFamily: TYPE }}>
-            <div className="flex items-start justify-between gap-4 text-[11px] tracking-[0.25em] opacity-75">
-              <span>MISSION BRIEFING · FILE {fileNo(i)}</span>
+        <div className="relative h-[min(88svh,44rem)] lg:ml-[50%] lg:h-[min(88svh,48rem)]">
+          {/* the briefing */}
+          <div
+            className={`absolute inset-0 max-lg:top-[30%] overflow-y-auto overscroll-contain text-[#F1E6CC] shadow-[0_30px_80px_rgba(0,0,0,.7)] [scrollbar-color:#A88B5A_transparent] [scrollbar-width:thin] ${EDGE}`}
+            style={PAGE}
+          >
+            <div className="sticky top-0 z-10 flex items-center justify-between gap-4 border-b border-[#A88B5A]/40 bg-[#21182E] py-3 pl-6 pr-3 sm:pl-9">
+              <span className="text-xs font-bold text-[#B9AB96] sm:text-sm">Mission briefing · File {fileNo(i)}</span>
               <button
                 ref={closeRef}
                 type="button"
                 onClick={onClose}
                 aria-label="Close file"
-                className="-mr-2 -mt-2 flex items-center gap-1.5 p-2 tracking-[0.2em] hover:opacity-100 cursor-pointer"
+                className="flex h-11 shrink-0 cursor-pointer items-center gap-2 border border-[#A88B5A]/60 px-3.5 text-xs font-extrabold uppercase tracking-[0.14em] outline-none transition-colors hover:border-[#E77D72] hover:bg-[#E77D72] hover:text-[#10111B] focus-visible:ring-2 focus-visible:ring-[#F1E6CC]"
               >
-                CLOSE <X className="h-4 w-4" />
+                Close <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="mt-3 h-px bg-current opacity-30" />
-            <h3 id="briefing-title" className="mt-6 uppercase text-5xl sm:text-6xl leading-[0.9] text-[#1D1710]" style={{ fontFamily: GOTHIC }}>
-              {domain.title}
-            </h3>
-            <dl className="text-[15px] leading-relaxed">
-              <Field label="OBJECTIVE">{domain.shortDescription}</Field>
-              <Field label="TARGETS">
-                <ol className="space-y-2">
-                  {domain.focusAreas.map((area, n) => (
-                    <li key={area} className="flex gap-3">
-                      <span className="shrink-0 opacity-60">{String(n + 1).padStart(2, '0')} —</span>
-                      <span>{area}</span>
-                    </li>
-                  ))}
-                </ol>
-              </Field>
-              <Field label="INTEL">
-                <span className="box-decoration-clone bg-[linear-gradient(transparent_35%,rgba(216,168,90,.45)_35%,rgba(216,168,90,.45)_90%,transparent_90%)] px-0.5">
-                  {domain.problemStatementNote}
-                </span>
-              </Field>
-              <Field label="CLEARANCE">
-                All registered teams.
-              </Field>
-            </dl>
-            <div className="mt-8 flex justify-end">
-              <span className="rotate-[-7deg] border-[3px] border-double px-3 pt-1 text-3xl uppercase tracking-wide" style={{ ...stampInk, fontFamily: GOTHIC }}>
-                Cleared for build
-              </span>
+            <div className="px-6 pb-7 pt-6 sm:px-9">
+              <h3 id="briefing-title" className="font-display text-4xl uppercase leading-[0.95] tracking-wide sm:text-[2.75rem]">
+                {domain.title}
+              </h3>
+              <dl className="text-[15px] leading-relaxed">
+                <Field label="Objective">{domain.shortDescription}</Field>
+                <Field label="Targets">
+                  <ol className="space-y-2">
+                    {domain.focusAreas.map((area, n) => (
+                      <li
+                        key={area}
+                        className="flex items-baseline gap-4 border border-[#A88B5A]/25 bg-[#292034] px-4 py-3 transition-colors duration-300 hover:border-[#A88B5A] hover:bg-[#342943]"
+                      >
+                        <span className="w-5 shrink-0 font-display text-lg leading-none text-[#A88B5A]">{String(n + 1).padStart(2, '0')}</span>
+                        <span>{area}</span>
+                      </li>
+                    ))}
+                  </ol>
+                </Field>
+                <Field label="Intel">
+                  <span className="text-[#B9AB96]">{domain.problemStatementNote}</span>
+                </Field>
+                <Field label="Clearance">
+                  <span className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+                    All registered teams.
+                    <span className="border border-[#E77D72] px-3 py-2 font-display text-lg uppercase leading-none tracking-wide text-[#E77D72]">Cleared for build</span>
+                  </span>
+                </Field>
+              </dl>
             </div>
           </div>
 
           {/* the cover: hinged on its left edge on wide screens; on phones it is hinged on top and flips up to sit
-              above the sheet (the top 38%) */}
-          {swing && (
-            <motion.div
-              aria-hidden="true"
-              className="absolute inset-0 max-lg:top-[38%] max-lg:bottom-[24%] max-lg:origin-top origin-left [transform-style:preserve-3d] pointer-events-none"
-              initial={{ rotateY: 0, rotateX: 0 }}
-              animate={wide ? { rotateY: -180 } : { rotateX: 180 }}
-              exit={{ rotateY: 0, rotateX: 0, transition: { ...SWING, duration: 0.7 } }}
+              above the briefing (the top 30%) */}
+          <motion.div
+            aria-hidden="true"
+            className="absolute inset-0 max-lg:top-[30%] max-lg:bottom-[40%] max-lg:origin-top origin-left [transform-style:preserve-3d] pointer-events-none"
+            initial={swing ? shut : opened}
+            animate={opened}
+            exit={swing ? { ...shut, transition: { ...SWING, duration: 0.7 } } : undefined}
+            transition={SWING}
+          >
+            <div className={`absolute inset-0 flex flex-col justify-between p-[8%] text-[#F1E6CC] [backface-visibility:hidden] ${EDGE}`} style={PAGE}>
+              <span className="flex justify-between text-sm font-bold text-[#B9AB96]">
+                <span>File {fileNo(i)}</span>
+                <span>HQX / 3.0</span>
+              </span>
+              <span>
+                <span className="font-display text-xl uppercase tracking-wide text-[#E77D72]">Classified</span>
+                <span className="mt-2 block font-display text-4xl uppercase leading-[0.95] tracking-wide lg:text-6xl">{domain.title}</span>
+              </span>
+            </div>
+            {/* inside of the cover: the picture */}
+            <div
+              className={`absolute inset-0 overflow-hidden bg-[#10111B] text-[#F1E6CC] [backface-visibility:hidden] [transform:rotateX(180deg)] lg:[transform:rotateY(180deg)] ${EDGE}`}
             >
-              <div className="absolute inset-0 [backface-visibility:hidden]" style={wide ? undefined : folder}>
-                {wide && <Cover domain={domain} i={i} />}
-              </div>
-              {/* inside of the cover: the photo, clipped on */}
-              <div className="absolute inset-0 [backface-visibility:hidden] [transform:rotateX(180deg)] lg:[transform:rotateY(180deg)] shadow-[0_30px_80px_rgba(0,0,0,.6)]" style={{ ...paper(MANILA_BACK), color: INK, fontFamily: TYPE }}>
-                <div className="absolute left-[10%] right-[10%] top-[12%] max-lg:left-1/2 max-lg:right-auto max-lg:top-1/2 max-lg:h-[82%] max-lg:-translate-x-1/2 max-lg:-translate-y-1/2 max-lg:p-2 max-lg:pb-7 rotate-[-1.5deg] bg-[#F4EFE4] p-[3%] pb-[9%] shadow-[0_4px_12px_rgba(40,25,10,.4)]">
-                  <div className="aspect-[4/3] overflow-hidden max-lg:h-full">
-                    <TrackPhoto id={domain.id} />
-                  </div>
-                  <span className="absolute bottom-[3%] left-[4%] max-lg:bottom-1.5 max-lg:left-2.5 text-xs lg:text-sm opacity-75 whitespace-nowrap">EXHIBIT {String.fromCharCode(65 + i)} · {domain.title}</span>
-                </div>
-                <p className="absolute bottom-[10%] left-[10%] right-[10%] max-lg:hidden text-sm leading-relaxed opacity-80">
+              <Art id={domain.id} sizes="(min-width: 1024px) 64rem, 32rem" className="max-lg:object-[50%_35%]" />
+              <div className="absolute inset-0 bg-[linear-gradient(to_top,#10111B,rgba(33,24,46,.55)_35%,transparent_65%)]" />
+              <div className="absolute inset-x-6 bottom-4 lg:inset-x-9 lg:bottom-9">
+                <p className="text-sm font-bold">
+                  Exhibit {String.fromCharCode(65 + i)} · {domain.title}
+                </p>
+                <p className="mt-2 text-sm leading-relaxed text-[#B9AB96] max-lg:hidden">
                   Property of HACKQUINOX 3.0. Handle with care. Return the file to the desk once the brief is memorised.
                 </p>
               </div>
-            </motion.div>
-          )}
+            </div>
+          </motion.div>
         </div>
       </motion.div>
     </motion.div>

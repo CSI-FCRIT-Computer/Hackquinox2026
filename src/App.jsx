@@ -37,8 +37,9 @@ function SkipLink() {
 
 // The sections below the hero are built only once the intro has finished (or the visitor heads in): building
 // them all at load laid out the whole page twice while the intro was playing. The page is locked to the hero
-// until Explore, so nothing visible changes.
-function BelowHero() {
+// until Explore, so nothing visible changes. The footer waits with them: on its own it showed under the hero and then
+// jumped away.
+function Page() {
   const { phase } = useCinematicIntro()
   const { state } = useExploreGate()
   const due = phase === 'done' || state !== 'locked'
@@ -48,15 +49,19 @@ function BelowHero() {
     const t = setTimeout(() => setReady(true), state === 'locked' ? 300 : 0)
     return () => clearTimeout(t)
   }, [due, ready, state])
-  if (!ready) return null
   return (
     <>
-      {/* The pieces of the shattered hero window: each lands as its section when scrolled to */}
-      {[About, Domains, Timeline, Prizes, Sponsors, FAQ, Contact].map((Section, i) => (
-        <ShardSection key={i} index={i} fade={Section !== About}>
-          <Section />
-        </ShardSection>
-      ))}
+      <main>
+        <Hero />
+        {/* The pieces of the shattered hero window: each lands as its section when scrolled to */}
+        {ready &&
+          [About, Domains, Timeline, Prizes, Sponsors, FAQ, Contact].map((Section, i) => (
+            <ShardSection key={i} index={i} fade={Section !== About}>
+              <Section />
+            </ShardSection>
+          ))}
+      </main>
+      {ready && <Footer />}
     </>
   )
 }
@@ -85,12 +90,7 @@ export default function App() {
         <GunshotTransition />
         <SoundToggle />
 
-        <main>
-          <Hero />
-          <BelowHero />
-        </main>
-
-        <Footer />
+        <Page />
       </div>
     </ExploreGateProvider>
     </SoundProvider>

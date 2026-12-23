@@ -1,16 +1,14 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 
-// Site soundtrack: 0:14–0:37 of the launch trailer audio, on loop. Browsers only allow audio after a user gesture,
+// Site soundtrack: 0:14–0:37 of the launch trailer audio (cut to just that; the full track is in /assets), on loop. Browsers only allow audio after a user gesture,
 // so it starts from the intro's "Enter the experience" click (or the sound toggle), never on its own. Every
-// (re)start, including turning the sound back on after muting it, begins again at 0:14.
-// shortcut: the whole trailer mp3 (~2.5 MB) ships and the player loops the segment; cut the file to 0:14–0:37
-// once ffmpeg is available to save ~2 MB.
-const SRC = '/audio/theme.mp3'
-const START = 14 // seconds into the trailer
-const END = 37
-const FADE_OUT = 1 // full volume until 0:36, faded out by 0:37
-const FADE_IN = 0.4 // back in over the first moment after 0:14, so the loop join is soft
+// (re)start, including turning the sound back on after muting it, begins again at the top.
+const SRC = '/audio/theme-loop.mp3'
+const START = 0 // seconds into the file
+const END = 23
+const FADE_OUT = 1 // faded out over the last second
+const FADE_IN = 0.4 // back in over the first moment, so the loop join is soft
 const VOLUME = 0.55
 const FADE_MS = 900
 
@@ -39,7 +37,7 @@ export function SoundProvider({ children }) {
     }
   }, [])
 
-  // Output volume = on/off level × the loop-join dip (silent right at 0:14 and 0:37, full in between).
+  // Output volume = on/off level × the loop-join dip (silent right at both ends, full in between).
   const applyVolume = useCallback(() => {
     const a = audio.current
     if (!a) return
@@ -56,7 +54,7 @@ export function SoundProvider({ children }) {
     const from = level.current
     const t0 = performance.now()
     const step = (now) => {
-      const k = Math.min(1, (now - t0) / FADE_MS)
+      const k = Math.min(1, Math.max(0, (now - t0) / FADE_MS)) // a frame can be stamped just before t0; volume < 0 throws
       level.current = from + (target - from) * k
       applyVolume()
       if (k < 1) fade.current = requestAnimationFrame(step)
@@ -104,8 +102,8 @@ export function SoundProvider({ children }) {
     }
   }, [blocked, play])
 
-  // Loop the 0:14–0:37 segment, with the volume dip at the join. Checked every frame (timeupdate fires only
-  // ~4×/s, which would overshoot 0:37 and make the dip steppy).
+  // Loop, with the volume dip at the join. Checked every frame (timeupdate fires only
+  // ~4×/s, which would overshoot the end and make the dip steppy).
   useEffect(() => {
     if (!on) return
     let raf = 0
