@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { motion, AnimatePresence, useReducedMotion, useScroll, useTransform } from 'framer-motion'
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion'
 import { X } from 'lucide-react'
 import '@fontsource/special-elite/400.css'
 import '@fontsource/league-gothic/400.css'
 import { hackathonConfig } from '../config/hackathonConfig'
+import Loadout from './Loadout'
 
 /*
- * Tracks: four mission files dropped on the desk, all visible at once. As the section's glass piece lands they are
- * dealt out from a pile in the middle (scroll-linked, so scrolling back up gathers them again). Opening a file swings
- * its cover open on the full briefing, typed out as real text.
+ * Tracks: the domain is picked on the loadout ring (Loadout). Opening its dossier swings the cover of a case file open
+ * on the full briefing, typed out as real text.
  */
 
 // Evidence photo per track (files in /public/tracks; "-1024" is the photo at its own size, never upscaled).
@@ -73,17 +73,7 @@ const folder = {
   boxShadow: `inset 0 0 0 1px ${MANILA_BACK}, inset 0 0 22px ${MANILA_BACK}b3, inset 0 1px 0 ${MANILA_LIGHT}`,
 }
 
-// Per file: resting angle, angle in the pile, where the folder's tab sits.
-const LOOK = [
-  { rot: -2, pile: -7, tab: '8%' },
-  { rot: 1.4, pile: 5, tab: '36%' },
-  { rot: -1.1, pile: -3, tab: '58%' },
-  { rot: 2.2, pile: 8, tab: '22%' },
-]
 const fileNo = (i) => `No. ${String(i + 1).padStart(2, '0')}`
-
-const clamp01 = (v) => Math.min(1, Math.max(0, v))
-const smooth = (t) => t * t * (3 - 2 * t)
 
 // The front cover of a folder; sizes in cqw of the cover so it scales as one object.
 function Cover({ domain, i }) {
@@ -123,76 +113,11 @@ function Cover({ domain, i }) {
   )
 }
 
-function FileCard({ domain, i, dx, maxDx, onOpen, reduce }) {
-  const ref = useRef(null)
-  const { rot, pile, tab } = LOOK[i]
-  // dealt from the pile as the card comes up the screen; outer files leave the pile last
-  const { scrollYProgress } = useScroll({ target: ref, offset: ['start end', 'start 0.5'] })
-  const lag = maxDx ? (Math.abs(dx) / maxDx) * 0.22 : 0
-  const k = useTransform(scrollYProgress, (p) => smooth(clamp01((p - lag) / 0.7)))
-  const x = useTransform(k, (v) => (1 - v) * dx)
-  const y = useTransform(k, (v) => (1 - v) * 90)
-  const rotate = useTransform(k, (v) => pile + (rot - pile) * v)
-  const opacity = useTransform(k, (v) => clamp01(v * 4))
-
-  return (
-    <motion.div ref={ref} style={reduce ? { rotate: rot } : { x, y, rotate, opacity, zIndex: 10 - Math.round(Math.abs(dx) / 100) }} className="relative will-change-transform">
-      <button
-        type="button"
-        onClick={(e) => onOpen(domain, i, e.currentTarget)}
-        aria-haspopup="dialog"
-        aria-label={`Open mission file ${i + 1}: ${domain.title}`}
-        className="group relative block w-full aspect-[4/5] cursor-pointer text-left outline-none transition-transform duration-300 ease-out hover:-translate-y-2.5 hover:[rotate:var(--straight)] focus-visible:-translate-y-2.5 focus-visible:[rotate:var(--straight)]"
-        style={{ '--straight': `${-rot}deg` }}
-      >
-        {/* back of the folder, with its tab */}
-        <span className="absolute inset-x-0 bottom-0 top-[5%] rounded-[2px] shadow-[0_18px_40px_rgba(0,0,0,.55)]" style={paper(MANILA_BACK)} />
-        <span
-          className="absolute top-0 h-[7%] w-[32%] rounded-t-[6px] shadow-[inset_0_1px_0_rgba(233,214,170,.7)]"
-          style={{ ...paper(MANILA_BACK), left: tab }}
-        />
-        {/* briefing sheets sticking out of the side */}
-        <span className="absolute bottom-[4%] left-[8%] right-[1%] top-[10%] rotate-[1.2deg]" style={paper('#E4DCC8')} />
-        <span className="absolute bottom-[2%] left-[8%] right-[2.5%] top-[13%] -rotate-[0.6deg]" style={paper(SHEET)}>
-          <span
-            className="absolute right-[1.2%] top-[52%] origin-center -translate-y-1/2 rotate-90 translate-x-[40%] border-2 px-1 text-[clamp(9px,1vw,13px)] uppercase tracking-widest"
-            style={{ ...stampInk, fontFamily: GOTHIC }}
-          >
-            Classified
-          </span>
-        </span>
-        {/* front cover */}
-        <span
-          className="absolute bottom-0 left-0 right-[8%] top-[8%] shadow-[2px_0_6px_rgba(40,25,10,.3)] transition-[filter] duration-300 group-hover:brightness-[1.05]"
-          style={{ clipPath: 'polygon(0 1.2%, 1.5% 0, 98% 0, 100% 2%, 100% 98.5%, 98.5% 100%, 1% 100%, 0 98%)' }}
-        >
-          <Cover domain={domain} i={i} />
-        </span>
-      </button>
-    </motion.div>
-  )
-}
-
 export default function Domains() {
   const { domains } = hackathonConfig
   const reduce = useReducedMotion()
-  const gridRef = useRef(null)
   const lastTrigger = useRef(null)
   const [open, setOpen] = useState(null) // { domain, i }
-  const [dxs, setDxs] = useState(() => domains.map(() => 0))
-
-  // distance of each file from the middle of its row: the pile they are dealt from
-  useEffect(() => {
-    const grid = gridRef.current
-    if (!grid) return
-    const ro = new ResizeObserver(() => {
-      const mid = grid.clientWidth / 2
-      setDxs([...grid.children].map((c) => mid - (c.offsetLeft + c.offsetWidth / 2)))
-    })
-    ro.observe(grid)
-    return () => ro.disconnect()
-  }, [])
-  const maxDx = Math.max(...dxs.map(Math.abs))
 
   const openFile = (domain, i, trigger) => {
     lastTrigger.current = trigger
@@ -205,26 +130,19 @@ export default function Domains() {
 
   return (
     <section id="domains" className="relative z-10 py-20 md:py-28">
-      <header className="page-gutter mb-14 md:mb-20 text-center">
+      <header className="page-gutter mb-6 text-center">
         <p className="text-[11px] sm:text-xs tracking-[0.32em] text-sand/80" style={{ fontFamily: TYPE }}>
-          HACKQUINOX 3.0 · CASE FILES · 4 OPEN
+          HACKQUINOX 3.0 · LOADOUT · 4 DOMAINS
         </p>
         <h2 className="mt-3 font-display uppercase text-5xl sm:text-6xl lg:text-7xl leading-[0.95] tracking-wide text-champagne">
           Choose Your Mission
         </h2>
         <p className="mt-4 mx-auto max-w-xl text-sm sm:text-base text-sand/90 leading-relaxed">
-          Four tracks across AI, security, the web and open innovation. Pick a file, open it, read the brief.
+          Four tracks across AI, security, the web and open innovation. Pick yours, then open its dossier.
         </p>
       </header>
 
-      <div
-        ref={gridRef}
-        className="page-gutter mx-auto grid max-w-[90rem] grid-cols-1 gap-x-8 gap-y-14 sm:grid-cols-2 lg:grid-cols-4 lg:gap-x-6 xl:gap-x-10 max-sm:px-[12vw]"
-      >
-        {domains.map((domain, i) => (
-          <FileCard key={domain.id} domain={domain} i={i} dx={dxs[i]} maxDx={maxDx} onOpen={openFile} reduce={reduce} />
-        ))}
-      </div>
+      <Loadout domains={domains} onOpen={openFile} paused={open !== null} />
 
       {/* rendered at page level so the section's own layer can't put the navbar over it */}
       {createPortal(
